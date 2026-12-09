@@ -1,0 +1,1560 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>غارة الكؤوس - Raids of Cups</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+  
+  <!-- Firebase Compat Libraries -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <style>
+    :root {
+      --felt-dark: #091a13;
+      --felt-mid: #143826;
+      --felt-light: #215c3e;
+      --card-cream: #fffdf5;
+      --card-border: #1e293b;
+    }
+
+    body {
+      font-family: 'Cairo', sans-serif;
+      background: radial-gradient(circle at 50% 30%, var(--felt-light) 0%, var(--felt-mid) 50%, var(--felt-dark) 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      user-select: none;
+    }
+
+    .spanish-card {
+      width: 82px;
+      height: 124px;
+      background-color: var(--card-cream);
+      border-radius: 10px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      position: relative;
+      transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.18s ease;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    @media (min-width: 640px) {
+      .spanish-card {
+        width: 100px;
+        height: 150px;
+      }
+    }
+
+    .spanish-card-inner {
+      position: absolute;
+      inset: 4px;
+      border: 2px solid var(--card-border);
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 3px 5px;
+      background: linear-gradient(180deg, #ffffff 0%, #f7f3e8 100%);
+      overflow: hidden;
+    }
+
+    .spanish-card:hover:not(.card-disabled):not(.card-back) {
+      transform: translateY(-6px) scale(1.03);
+      box-shadow: 0 10px 20px rgba(0,0,0,0.6), 0 0 0 2px #facc15;
+      z-index: 20;
+    }
+
+    .card-selected {
+      transform: translateY(-10px) scale(1.05) !important;
+      box-shadow: 0 12px 24px rgba(0,0,0,0.7), 0 0 0 3px #f59e0b, 0 0 16px rgba(245, 158, 11, 0.7) !important;
+      z-index: 30;
+    }
+
+    .card-target-valid {
+      box-shadow: 0 0 0 3px #10b981, 0 0 16px rgba(16, 185, 129, 0.8) !important;
+      animation: pulseGreen 1.3s infinite;
+    }
+
+    .card-target-picked {
+      transform: translateY(-4px) scale(1.03) !important;
+      box-shadow: 0 0 0 3px #38bdf8, 0 0 16px rgba(56, 189, 248, 0.85) !important;
+    }
+
+    @keyframes pulseGreen {
+      0%, 100% { box-shadow: 0 0 0 3px #10b981, 0 0 10px rgba(16, 185, 129, 0.5); }
+      50% { box-shadow: 0 0 0 4px #34d399, 0 0 20px rgba(52, 211, 153, 0.9); }
+    }
+
+    .card-back { background: #0f172a; cursor: default; }
+    .card-back-pattern {
+      position: absolute; inset: 4px; border-radius: 6px;
+      border: 2px solid #eab308;
+      background-color: #881337;
+      background-image: radial-gradient(#eab308 15%, transparent 16%), radial-gradient(#eab308 15%, transparent 16%);
+      background-size: 12px 12px;
+      background-position: 0 0, 6px 6px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .card-back-emblem {
+      width: 32px; height: 32px; background: #fef08a; border: 2px solid #881337;
+      border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px;
+    }
+
+    .log-scroll::-webkit-scrollbar { width: 5px; }
+    .log-scroll::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); border-radius: 4px; }
+    .log-scroll::-webkit-scrollbar-thumb { background: rgba(234, 179, 8, 0.4); border-radius: 4px; }
+
+    .battalion-glow { box-shadow: 0 0 0 2px #f59e0b, 0 0 18px rgba(245, 158, 11, 0.4); }
+  </style>
+</head>
+<body class="flex flex-col justify-between p-2 sm:p-4">
+
+  <!-- ==================== 1. القائمة الرئيسية (Main Menu) ==================== -->
+  <div id="mainLobbyScreen" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-40 flex items-center justify-center p-4">
+    <div class="max-w-xl w-full bg-slate-900/95 border-2 border-amber-500/50 rounded-3xl p-6 shadow-2xl text-center space-y-5">
+      <div class="space-y-1">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-3xl shadow-lg mb-1">🏆</div>
+        <h1 class="text-3xl font-black text-amber-300 tracking-wide">غارة الكؤوس (Raids of Cups)</h1>
+        <p class="text-xs text-slate-300">لعبة البطاقات الإسبانية الـ 40 التكتيكية — غارات الحصون والضربات المزدوجة</p>
+      </div>
+
+      <!-- إعدادات اسم اللاعب -->
+      <div class="bg-black/30 border border-white/10 rounded-2xl p-3.5 text-right space-y-1.5">
+        <label for="playerNameInput" class="block text-xs font-bold text-amber-300">اسم اللاعب:</label>
+        <input type="text" id="playerNameInput" value="باحو" maxlength="15" class="w-full bg-slate-800 border border-amber-500/40 rounded-xl px-4 py-2 text-white font-bold text-sm focus:outline-none focus:border-amber-400">
+      </div>
+
+      <!-- إشعارات وضع Firebase -->
+      <div id="firebaseStatusNotice" class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-xs text-amber-200 text-right">
+        ⚙️ <strong>حالة الأونلاين:</strong> يمكنك اللعب فردياً فوراً، وللعب الأونلاين عبر الإنترنت تأكد من ضبط إعدادات Firebase داخل الكود.
+      </div>
+
+      <!-- خيارات اللعب -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <button onclick="startVsAiMode()" class="bg-gradient-to-br from-emerald-600 to-emerald-800 hover:from-emerald-500 hover:to-emerald-700 text-white p-4 rounded-2xl border border-emerald-400/40 shadow-xl transition transform hover:-translate-y-0.5 text-right flex flex-col justify-between cursor-pointer">
+          <div class="text-2xl mb-1">🤖</div>
+          <div>
+            <h3 class="font-black text-base text-emerald-200">لعب فردي ضد الكمبيوتر</h3>
+            <p class="text-[11px] text-slate-200 mt-1 leading-relaxed">مباراة سريعة ومباشرة ضد الذكاء الاصطناعي.</p>
+          </div>
+        </button>
+
+        <button onclick="openOnlineLobbyModal()" class="bg-gradient-to-br from-amber-600 to-amber-800 hover:from-amber-500 hover:to-amber-700 text-white p-4 rounded-2xl border border-amber-400/40 shadow-xl transition transform hover:-translate-y-0.5 text-right flex flex-col justify-between cursor-pointer">
+          <div class="text-2xl mb-1">🌐</div>
+          <div>
+            <h3 class="font-black text-base text-amber-200">لعب أونلاين مع الأصدقاء</h3>
+            <p class="text-[11px] text-slate-200 mt-1 leading-relaxed">إنشاء أو الانضمام لغرفة (2 أو 3 لاعبين).</p>
+          </div>
+        </button>
+      </div>
+
+      <div class="pt-2 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
+        <span>الرزمة: 40 بطاقة إسبانية</span>
+        <button onclick="toggleRulesModal(true)" class="text-amber-400 hover:underline font-bold cursor-pointer">📜 دليل القواعد</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة وضع الأونلاين -->
+  <div id="onlineModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-900 border-2 border-amber-500/60 rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4 text-right">
+      <div class="flex items-center justify-between pb-2 border-b border-slate-700">
+        <h3 class="text-lg font-black text-amber-300">🌐 الغرف أونلاين</h3>
+        <button onclick="closeOnlineLobbyModal()" class="text-slate-400 hover:text-white text-xl font-bold px-2 cursor-pointer">✕</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 bg-black/40 p-1 rounded-2xl border border-white/10 text-center text-xs font-bold">
+        <button id="tabCreateBtn" onclick="switchOnlineTab('create')" class="py-2 rounded-xl bg-amber-500 text-slate-950 shadow">إنشاء غرفة</button>
+        <button id="tabJoinBtn" onclick="switchOnlineTab('join')" class="py-2 rounded-xl text-slate-300">انضمام لغرفة</button>
+      </div>
+
+      <div id="createRoomPanel" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">عدد اللاعبين في الغرفة:</label>
+          <div class="grid grid-cols-2 gap-2 text-center">
+            <button id="maxP2Btn" onclick="setRoomMaxPlayers(2)" class="py-2 rounded-xl border-2 border-amber-400 bg-amber-500/20 text-amber-200 font-black text-xs">2 لاعبين</button>
+            <button id="maxP3Btn" onclick="setRoomMaxPlayers(3)" class="py-2 rounded-xl border border-slate-600 text-slate-400 font-bold text-xs">3 لاعبين</button>
+          </div>
+        </div>
+        <button onclick="createOnlineRoom()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-2.5 rounded-xl text-sm shadow transition cursor-pointer">
+          ✨ إنشاء الغرفة وانتظار الأصدقاء
+        </button>
+      </div>
+
+      <div id="joinRoomPanel" class="hidden space-y-3.5">
+        <div>
+          <label for="roomCodeInput" class="block text-xs font-bold text-slate-300 mb-1">أدخل كود الغرفة (4 أرقام):</label>
+          <input type="text" id="roomCodeInput" placeholder="مثال: 4829" maxlength="4" class="w-full bg-slate-800 border border-amber-500/40 rounded-xl px-4 py-2.5 text-center text-amber-300 font-black text-lg tracking-widest focus:outline-none focus:border-amber-400 uppercase">
+        </div>
+        <button onclick="joinOnlineRoom()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-2.5 rounded-xl text-sm shadow transition cursor-pointer">
+          🚪 دخول الغرفة
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة انتظار الغرفة -->
+  <div id="roomWaitingModal" class="fixed inset-0 bg-black/85 backdrop-blur-md hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-900 border-2 border-amber-400 rounded-3xl max-w-md w-full p-5 shadow-2xl text-center space-y-4">
+      <div class="space-y-1">
+        <span class="text-xs text-amber-400 font-bold">كود الغرفة الخاص بك:</span>
+        <div class="flex items-center justify-center gap-3">
+          <span id="displayRoomCode" class="text-3xl font-black text-amber-300 tracking-widest">0000</span>
+          <button onclick="copyRoomCode()" class="bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 text-xs font-bold px-3 py-1 rounded-xl transition cursor-pointer">
+            📋 نسخ
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-black/40 border border-white/10 rounded-2xl p-3 text-right space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-300">اللاعبون المنضمون:</span>
+          <span id="waitingPlayersCount" class="text-xs font-black text-emerald-400">1 / 2</span>
+        </div>
+        <div id="waitingPlayersList" class="space-y-1.5"></div>
+      </div>
+
+      <div class="space-y-2">
+        <p class="text-xs text-slate-300 animate-pulse">في انتظار انضمام الأصدقاء لبدء المعركة...</p>
+        <button onclick="leaveOnlineRoom()" class="bg-rose-950 hover:bg-rose-900 text-rose-200 border border-rose-500/40 text-xs font-bold px-4 py-1.5 rounded-xl transition cursor-pointer">
+          إلغاء ومغادرة الغرفة
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 2. الواجهة الرئيسية للعبة ==================== -->
+  <header class="max-w-7xl w-full mx-auto flex flex-wrap items-center justify-between gap-2 bg-black/35 backdrop-blur-md border border-amber-500/30 rounded-2xl px-4 py-2 shadow-lg">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-slate-950 font-black text-lg shadow">
+        🏆
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-base sm:text-lg font-black text-amber-300 tracking-wide">غارة الكؤوس</h1>
+          <span id="modeBadge" class="text-[11px] bg-amber-500/20 text-amber-200 border border-amber-400/40 px-2 py-0.5 rounded-full font-semibold">ضد الكمبيوتر</span>
+        </div>
+        <p id="turnBanner" class="text-xs text-emerald-200 font-semibold">جاري تجهيز الطاولة...</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 flex-wrap">
+      <div id="finalStandBadge" class="hidden items-center gap-1.5 bg-red-600/90 text-white text-xs font-bold px-3 py-1 rounded-xl animate-pulse shadow">
+        🔥 الرمق الأخير (نقاط مضاعفة لغارات الحصون)
+      </div>
+      <div id="doubleStrikeBadge" class="hidden items-center gap-1.5 bg-sky-500/90 text-slate-950 text-xs font-black px-3 py-1 rounded-xl animate-bounce shadow">
+        ⚡ ضربة مزدوجة! هاجم حصن الخصم مجاناً
+      </div>
+      <button onclick="toggleRulesModal(true)" class="bg-slate-800/90 hover:bg-slate-700 text-amber-200 border border-amber-500/40 text-xs font-bold px-3 py-1.5 rounded-xl transition cursor-pointer">
+        📜 القواعد
+      </button>
+      <button onclick="returnToLobby()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black px-3 py-1.5 rounded-xl transition shadow cursor-pointer">
+        🏠 القائمة الرئيسية
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-2.5 my-2 flex-1">
+    <div class="lg:col-span-9 flex flex-col justify-between gap-2">
+
+      <section id="opponentsSection" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></section>
+
+      <section id="centerArenaSection" class="bg-emerald-950/50 border border-amber-500/30 rounded-2xl p-3 flex flex-col md:flex-row items-center justify-between gap-3 shadow-inner">
+        <div class="flex items-center gap-3 shrink-0">
+          <div class="flex flex-col items-center">
+            <div class="relative">
+              <div class="spanish-card card-back !w-18 !h-26 sm:!w-20 sm:!h-28">
+                <div class="card-back-pattern">
+                  <div class="card-back-emblem !w-7 !h-7 !text-xs">⚔️</div>
+                </div>
+              </div>
+              <span id="deckCountBadge" class="absolute -top-2 -left-2 bg-amber-400 text-slate-950 font-black text-xs px-2 py-0.5 rounded-full shadow border border-slate-900">28</span>
+            </div>
+            <span class="text-[11px] font-bold text-amber-200 mt-1">المخزون</span>
+          </div>
+
+          <div class="flex flex-col items-center">
+            <div id="discardPileBox" onclick="openDiscardViewer()" title="معاينة المستهلك" class="w-18 h-26 sm:w-20 sm:h-28 rounded-xl border-2 border-dashed border-slate-500/60 bg-black/35 flex flex-col items-center justify-center cursor-pointer hover:border-amber-400 transition relative">
+              <span class="text-xl opacity-75">🔥</span>
+              <span id="discardCountBadge" class="text-[10px] font-bold text-slate-300 mt-1">0 محروقة</span>
+            </div>
+            <span class="text-[11px] font-bold text-slate-300 mt-1">المستهلك</span>
+          </div>
+        </div>
+
+        <div class="flex-1 flex flex-col items-center w-full">
+          <div class="flex items-center justify-between w-full max-w-2xl mb-1 px-1">
+            <span class="text-xs font-black text-amber-300 flex items-center gap-1.5">
+              ⚔️ ساحة الغارة (<span id="fieldCount">2</span>/5)
+              <span class="text-[10px] font-normal text-amber-100/70 hidden sm:inline">• البطاقة 6 تُفجّر الساحة!</span>
+            </span>
+            <span id="selectionHint" class="text-[11px] font-bold text-emerald-300">اختر بطاقة من يدك</span>
+          </div>
+          <div id="raidFieldContainer" class="w-full max-w-2xl min-h-[138px] sm:min-h-[162px] rounded-2xl bg-black/30 border border-amber-400/25 p-2 flex flex-wrap items-center justify-center gap-2"></div>
+        </div>
+      </section>
+
+      <section class="bg-black/35 border border-emerald-400/25 rounded-2xl p-2.5 flex flex-col gap-2">
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-2.5">
+          <div class="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+            <div class="flex items-center gap-2 self-start sm:self-center">
+              <div class="w-9 h-9 rounded-xl bg-emerald-900 border border-emerald-400/60 flex items-center justify-center text-lg shadow">👑</div>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span id="localPlayerNameLabel" class="font-bold text-emerald-200 text-xs sm:text-sm">أنت (باحو)</span>
+                  <span id="playerLastCapturerTag" class="hidden text-[9px] bg-amber-400 text-slate-950 font-black px-1.5 py-0.5 rounded-full">آخر ملتقط</span>
+                </div>
+                <div class="flex items-center gap-2 text-[11px] text-slate-300">
+                  <span>الغنائم: <strong id="playerCapturesCount" class="text-amber-300">0</strong></span>
+                  <span>النقاط: <strong id="playerLiveScore" class="text-emerald-300">0</strong></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex flex-col items-center">
+              <span class="text-[10px] text-emerald-200/80 mb-0.5 font-semibold">بطاقات يدك</span>
+              <div id="playerHandContainer" class="flex items-center justify-center gap-2 min-h-[132px] sm:min-h-[156px]"></div>
+            </div>
+          </div>
+
+          <div class="flex flex-col items-center sm:items-end w-full sm:w-auto">
+            <span id="playerFortressStatus" class="text-[11px] font-bold text-emerald-200 mb-0.5">🛡️ حصنك (<span id="playerFortressCount">2</span>/3)</span>
+            <div id="playerFortressContainer" class="flex items-center justify-center gap-1.5 min-h-[132px] sm:min-h-[156px] px-2 py-1 rounded-xl bg-black/25 border border-emerald-400/20"></div>
+          </div>
+        </div>
+
+        <div id="actionBar" class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/10">
+          <div id="actionHelpText" class="text-[11px] text-amber-200 font-semibold">
+            انقر على بطاقة في يدك لرؤية خيارات اللعب.
+          </div>
+          <div id="actionButtonsGroup" class="flex flex-wrap items-center gap-1.5"></div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="lg:col-span-3 bg-black/35 border border-white/10 rounded-2xl p-2.5 flex flex-col h-56 lg:h-auto max-h-[720px]">
+      <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-white/10">
+        <h2 class="text-xs font-black text-amber-300 flex items-center gap-1">📜 سجل المعركة</h2>
+        <span class="text-[10px] text-slate-400">مباشر</span>
+      </div>
+      <div id="battleLogContainer" class="log-scroll flex-1 overflow-y-auto space-y-1.5 pr-1 text-[11px] leading-relaxed"></div>
+    </aside>
+  </main>
+
+  <!-- النوافذ المنسدلة -->
+  <div id="counterModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-900 border-2 border-amber-400 rounded-2xl max-w-md w-full p-4 shadow-2xl text-center">
+      <div class="text-3xl mb-1">🛡️⚔️</div>
+      <h3 class="text-lg font-black text-amber-300 mb-1">فرصة صدّ فوري!</h3>
+      <p id="counterModalDesc" class="text-xs text-slate-200 mb-3 leading-relaxed"></p>
+      <div id="counterCardsPreview" class="flex items-center justify-center gap-3 mb-4"></div>
+      <div class="flex items-center justify-center gap-2">
+        <button onclick="resolvePlayerCounter(true)" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-4 py-2 rounded-xl text-xs shadow cursor-pointer">
+          ⚡ تفعيل الصد وحرق الورقتين
+        </button>
+        <button onclick="resolvePlayerCounter(false)" class="bg-slate-700 hover:bg-slate-600 text-white font-bold px-3 py-2 rounded-xl text-xs cursor-pointer">
+          تجاهل
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="cupsHealModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-900 border-2 border-sky-400 rounded-2xl max-w-md w-full p-4 shadow-2xl text-center">
+      <div class="text-3xl mb-1">🏆✨</div>
+      <h3 class="text-lg font-black text-sky-300 mb-1">قدرة الكؤوس: المُعالج!</h3>
+      <p class="text-xs text-slate-200 mb-2">اختر بطاقة من المستهلك لاستعادتها:</p>
+      <div id="cupsHealCardsList" class="flex flex-wrap items-center justify-center gap-2 max-h-56 overflow-y-auto p-2 bg-black/30 rounded-xl mb-3"></div>
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <button id="healToHandBtn" onclick="confirmCupsHeal('hand')" class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-black px-3.5 py-1.5 rounded-xl text-xs cursor-pointer">
+          استعادة إلى يدي
+        </button>
+        <button id="healToFortressBtn" onclick="confirmCupsHeal('fortress')" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-3.5 py-1.5 rounded-xl text-xs cursor-pointer">
+          استعادة إلى حصني
+        </button>
+        <button onclick="skipCupsHeal()" class="bg-slate-700 hover:bg-slate-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs cursor-pointer">
+          تخطي
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="discardViewerModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-900 border border-slate-600 rounded-2xl max-w-lg w-full p-4 shadow-2xl">
+      <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-700">
+        <h3 class="text-base font-black text-amber-300">🔥 المستهلك (المحروق)</h3>
+        <button onclick="closeDiscardViewer()" class="text-slate-400 hover:text-white text-lg font-bold px-2 cursor-pointer">✕</button>
+      </div>
+      <div id="discardViewerGrid" class="flex flex-wrap items-center justify-center gap-2 max-h-72 overflow-y-auto p-2"></div>
+    </div>
+  </div>
+
+  <div id="rulesModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-900 border-2 border-amber-500/60 rounded-2xl max-w-xl w-full p-4 shadow-2xl max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-700">
+        <h3 class="text-lg font-black text-amber-300">📜 قواعد «غارة الكؤوس»</h3>
+        <button onclick="toggleRulesModal(false)" class="text-slate-400 hover:text-white text-lg font-bold px-2 cursor-pointer">✕</button>
+      </div>
+      <div class="space-y-2.5 text-xs text-slate-200 leading-relaxed">
+        <p><strong class="text-amber-300">• البداية والدور:</strong> 3 بطاقات باليد وبطاقتان بالحصن وبطاقتان بالساحة. يسحب اللاعب ما يعوض يده إلى 3 بطاقات بنهاية كل دور.</p>
+        <p><strong class="text-amber-300">• الأفعال:</strong> غارة على حصن الخصم (مطابقة/مجموع)، اقتحام الساحة (مطابقة/مجموع يمنح ضربة مزدوجة)، تحصين، أو التبديل والتمرير عند الجمود.</p>
+        <p><strong class="text-amber-300">• ميزات الأصناف:</strong> الكؤوس تسترجع ورقة من المستهلك، السيوف تجبر الخصم على رمي ورقة، الذهب محمية من المجموع، الآس (1) كاسح، الملك (12) يجدد الساحة.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="gameOverModal" class="fixed inset-0 bg-black/85 backdrop-blur-md hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-900 border-2 border-amber-400 rounded-2xl max-w-md w-full p-5 shadow-2xl text-center">
+      <div class="text-4xl mb-1">🏆</div>
+      <h2 id="endTitle" class="text-xl font-black text-amber-300 mb-1">انتهت المعركة!</h2>
+      <p id="endReason" class="text-xs text-slate-300 mb-3"></p>
+      <div id="endScoresGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4 text-right"></div>
+      <button onclick="returnToLobby()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-2.5 rounded-xl text-sm shadow transition cursor-pointer">
+        🏠 العودة للقائمة الرئيسية
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // ---------------------------------------------------------
+    // 1. مفاتيح وتوليد الرزمة الإسبانية 40 بطاقة
+    // ---------------------------------------------------------
+    const SUITS = {
+      oros:    { key: 'oros',    name: 'ذهب',    color: '#d97706', icon: '🪙' },
+      copas:   { key: 'copas',   name: 'كؤوس',   color: '#dc2626', icon: '🏆' },
+      espadas: { key: 'espadas', name: 'سيوف',   color: '#0284c7', icon: '⚔️' },
+      bastos:  { key: 'bastos',  name: 'هراوات', color: '#15803d', icon: '🪵' }
+    };
+
+    const RANKS = [1, 2, 3, 4, 5, 6, 7, 10, 11, 12];
+    const RANK_LABELS = { 1: '1 (آس)', 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 10: '10 (جندي)', 11: '11 (فارس)', 12: '12 (ملك)' };
+
+    // ---------------------------------------------------------
+    // 2. إعدادات Firebase تلقائية قابلة للتعديل
+    // ---------------------------------------------------------
+    const DEFAULT_FIREBASE_CONFIG = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT.firebaseapp.com",
+      databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    let rtdb = null;
+    let isFirebaseActive = false;
+
+    try {
+      if (window.firebase && DEFAULT_FIREBASE_CONFIG.apiKey && !DEFAULT_FIREBASE_CONFIG.apiKey.startsWith("YOUR_")) {
+        firebase.initializeApp(DEFAULT_FIREBASE_CONFIG);
+        rtdb = firebase.database();
+        isFirebaseActive = true;
+        const notice = document.getElementById('firebaseStatusNotice');
+        if (notice) {
+          notice.className = "bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-2.5 text-xs text-emerald-300 text-right";
+          notice.innerHTML = "✅ <strong>Firebase متصل:</strong> غرف الأونلاين عبر الإنترنت جاهزة للعب مع الأصدقاء.";
+        }
+      }
+    } catch (e) {
+      console.warn("Firebase Init skipped", e);
+    }
+
+    function getCardArtworkSVG(suit, rank) {
+      if (rank >= 10) {
+        const crown = rank === 12 ? `<polygon points="36,16 42,8 50,15 58,8 64,16" fill="#eab308" stroke="#1e293b" stroke-width="1.5"/>` : '';
+        const horse = rank === 11 ? `<path d="M22,74 Q32,58 55,62 Q75,64 78,84 L22,84 Z" fill="#0284c7" stroke="#1e293b" stroke-width="1.8"/>` : '';
+        const emblem = suit === 'oros'
+          ? `<circle cx="72" cy="36" r="11" fill="#facc15" stroke="#1e293b" stroke-width="1.8"/><circle cx="72" cy="36" r="6" fill="none" stroke="#92400e" stroke-width="1.2"/>`
+          : suit === 'copas'
+          ? `<path d="M64,28 H80 L76,40 H68 Z M72,40 V47 M66,47 H78" fill="#eab308" stroke="#1e293b" stroke-width="1.6"/>`
+          : suit === 'espadas'
+          ? `<path d="M74,18 L78,44 L70,44 Z M66,44 H82 M74,44 V52" fill="#38bdf8" stroke="#1e293b" stroke-width="1.6"/>`
+          : `<path d="M70,22 C76,20 80,36 74,50 C68,50 66,34 70,22 Z" fill="#dc2626" stroke="#1e293b" stroke-width="1.6"/>`;
+
+        return `
+          <svg viewBox="0 0 100 95" class="w-full h-full">
+            ${horse}${crown}
+            <circle cx="48" cy="26" r="9" fill="#fde68a" stroke="#1e293b" stroke-width="1.6"/>
+            <path d="M36,22 Q48,14 60,22" fill="#dc2626" stroke="#1e293b" stroke-width="1.5"/>
+            <path d="M33,36 L63,36 L67,68 L29,68 Z" fill="#dc2626" stroke="#1e293b" stroke-width="1.8"/>
+            <path d="M42,36 L54,36 L54,68 L42,68 Z" fill="#0284c7" stroke="#1e293b" stroke-width="1.4"/>
+            <rect x="31" y="50" width="34" height="5" fill="#eab308" stroke="#1e293b" stroke-width="1.2"/>
+            ${emblem}
+          </svg>
+        `;
+      }
+
+      const drawSymbol = (cx, cy, scale = 1) => {
+        if (suit === 'oros') {
+          return `<g transform="translate(${cx},${cy}) scale(${scale})">
+            <circle r="13" fill="#facc15" stroke="#1e293b" stroke-width="1.8"/>
+            <circle r="8.5" fill="none" stroke="#92400e" stroke-width="1.4" stroke-dasharray="3,2"/>
+          </g>`;
+        }
+        if (suit === 'copas') {
+          return `<g transform="translate(${cx},${cy}) scale(${scale})">
+            <path d="M-11,-9 H11 L8,2 C6,6 -6,6 -8,2 Z" fill="#eab308" stroke="#1e293b" stroke-width="1.7"/>
+            <path d="M0,4 V11 M-7,11 H7" stroke="#0284c7" stroke-width="3" stroke-linecap="round"/>
+          </g>`;
+        }
+        if (suit === 'espadas') {
+          return `<g transform="translate(${cx},${cy}) scale(${scale})">
+            <path d="M0,-16 L4,4 L-4,4 Z" fill="#38bdf8" stroke="#1e293b" stroke-width="1.5"/>
+            <path d="M-9,4 Q0,7 9,4" fill="none" stroke="#eab308" stroke-width="3"/>
+          </g>`;
+        }
+        return `<g transform="translate(${cx},${cy}) scale(${scale})">
+          <path d="M-4,-15 C2,-17 6,-6 4,14 C1,16 -3,16 -5,14 Z" fill="#dc2626" stroke="#1e293b" stroke-width="1.5"/>
+        </g>`;
+      };
+
+      const layouts = {
+        1: [[50, 48, 1.8]], 2: [[50, 26, 1.1], [50, 70, 1.1]], 3: [[30, 24, 1.0], [50, 48, 1.0], [70, 72, 1.0]],
+        4: [[32, 26, 1.0], [68, 26, 1.0], [32, 70, 1.0], [68, 70, 1.0]], 5: [[30, 24, 0.9], [70, 24, 0.9], [50, 48, 1.0], [30, 72, 0.9], [70, 72, 0.9]],
+        6: [[32, 20, 0.85], [68, 20, 0.85], [32, 48, 0.85], [68, 48, 0.85], [32, 76, 0.85], [68, 76, 0.85]],
+        7: [[30, 20, 0.8], [70, 20, 0.8], [50, 35, 0.8], [30, 52, 0.8], [70, 52, 0.8], [30, 78, 0.8], [70, 78, 0.8]]
+      };
+      const pts = layouts[rank] || [[50, 48, 1.1]];
+      return `<svg viewBox="0 0 100 95" class="w-full h-full">${pts.map(p => drawSymbol(p[0], p[1], p[2])).join('')}</svg>`;
+    }
+
+    function createCardElement(card, options = {}) {
+      const { faceDown = false, selected = false, validTarget = false, pickedTarget = false, small = false, onClick = null } = options;
+      const el = document.createElement('div');
+      el.className = `spanish-card ${faceDown ? 'card-back' : ''} ${selected ? 'card-selected' : ''} ${validTarget ? 'card-target-valid' : ''} ${pickedTarget ? 'card-target-picked' : ''} ${small ? '!w-16 !h-24 sm:!w-18 sm:!h-26' : ''}`;
+      if (onClick) el.onclick = onClick;
+
+      if (faceDown) {
+        el.innerHTML = `<div class="card-back-pattern"><div class="card-back-emblem">🏆</div></div>`;
+        return el;
+      }
+
+      const suitInfo = SUITS[card.suit];
+      el.innerHTML = `
+        <div class="spanish-card-inner">
+          <div class="flex items-center justify-between leading-none z-10">
+            <span class="font-black text-xs sm:text-sm" style="color: #1e293b">${card.rank}</span>
+            <span class="text-[10px]">${suitInfo.icon}</span>
+          </div>
+          <div class="flex-1 flex items-center justify-center relative my-0.5">
+            ${getCardArtworkSVG(card.suit, card.rank)}
+          </div>
+          <div class="flex items-center justify-between leading-none z-10">
+            <span class="text-[8px] font-bold truncate" style="color: ${suitInfo.color}">${suitInfo.name}</span>
+            <span class="font-black text-xs sm:text-sm rotate-180" style="color: #1e293b">${card.rank}</span>
+          </div>
+        </div>
+      `;
+      return el;
+    }
+
+    // ---------------------------------------------------------
+    // 3. حالة ومجال المتغيرات
+    // ---------------------------------------------------------
+    let gameMode = 'vsAi';
+    let localPlayerId = 'p1';
+    let roomCode = null;
+    let roomRef = null;
+    let selectedMaxPlayers = 2;
+
+    let state = {};
+
+    function buildDeck() {
+      const deck = [];
+      let id = 1;
+      for (const suitKey of Object.keys(SUITS)) {
+        for (const rank of RANKS) {
+          deck.push({ id: id++, suit: suitKey, rank, label: `${RANK_LABELS[rank]} ${SUITS[suitKey].name}` });
+        }
+      }
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      return deck;
+    }
+
+    function returnToLobby() {
+      if (roomRef) roomRef.off();
+      document.getElementById('mainLobbyScreen').classList.remove('hidden');
+      document.getElementById('gameOverModal').classList.add('hidden');
+      document.getElementById('gameOverModal').classList.remove('flex');
+    }
+
+    function startVsAiMode() {
+      gameMode = 'vsAi';
+      localPlayerId = 'p1';
+      document.getElementById('modeBadge').textContent = 'ضد الكمبيوتر';
+      document.getElementById('mainLobbyScreen').classList.add('hidden');
+
+      const name = document.getElementById('playerNameInput').value.trim() || 'باحو';
+      document.getElementById('localPlayerNameLabel').textContent = `${name} (أنت)`;
+
+      const deck = buildDeck();
+      state = {
+        players: {
+          p1: { id: 'p1', name: name, hand: [deck.pop(), deck.pop(), deck.pop()], fortress: [deck.pop(), deck.pop()], captures: [], bonusPoints: 0 },
+          ai: { id: 'ai', name: 'الكمبيوتر 🤖', hand: [deck.pop(), deck.pop(), deck.pop()], fortress: [deck.pop(), deck.pop()], captures: [], bonusPoints: 0 }
+        },
+        playerOrder: ['p1', 'ai'],
+        turnIndex: 0,
+        deck: deck,
+        field: [deck.pop(), deck.pop()],
+        discard: [],
+        doubleStrikeActive: false,
+        lastCapturer: null,
+        selectedHandCardId: null,
+        selectedTargetPlayerId: null,
+        selectedFortressCardIds: [],
+        selectedFieldCardIds: [],
+        pendingCounter: null,
+        pendingHealCardId: null,
+        gameOver: false,
+        battleLogs: []
+      };
+
+      document.getElementById('battleLogContainer').innerHTML = '';
+      addLog('🎬 بدأت مباراة سريعة ضد الكمبيوتر! بالتوفيق.', 'amber');
+      renderAll();
+    }
+
+    function openOnlineLobbyModal() {
+      document.getElementById('onlineModal').classList.remove('hidden');
+      document.getElementById('onlineModal').classList.add('flex');
+    }
+    function closeOnlineLobbyModal() {
+      document.getElementById('onlineModal').classList.add('hidden');
+      document.getElementById('onlineModal').classList.remove('flex');
+    }
+
+    function switchOnlineTab(tab) {
+      document.getElementById('tabCreateBtn').className = tab === 'create' ? 'py-2 rounded-xl bg-amber-500 text-slate-950 shadow' : 'py-2 rounded-xl text-slate-300';
+      document.getElementById('tabJoinBtn').className = tab === 'join' ? 'py-2 rounded-xl bg-amber-500 text-slate-950 shadow' : 'py-2 rounded-xl text-slate-300';
+      document.getElementById('createRoomPanel').classList.toggle('hidden', tab !== 'create');
+      document.getElementById('joinRoomPanel').classList.toggle('hidden', tab !== 'join');
+    }
+
+    function setRoomMaxPlayers(n) {
+      selectedMaxPlayers = n;
+      document.getElementById('maxP2Btn').className = n === 2 ? 'py-2 rounded-xl border-2 border-amber-400 bg-amber-500/20 text-amber-200 font-black text-xs' : 'py-2 rounded-xl border border-slate-600 text-slate-400 font-bold text-xs';
+      document.getElementById('maxP3Btn').className = n === 3 ? 'py-2 rounded-xl border-2 border-amber-400 bg-amber-500/20 text-amber-200 font-black text-xs' : 'py-2 rounded-xl border border-slate-600 text-slate-400 font-bold text-xs';
+    }
+
+    function createOnlineRoom() {
+      if (!isFirebaseActive) {
+        alert("يرجى أولاً ضبط إعدادات Firebase داخل الكود لتفعيل الغرف أونلاين عبر الإنترنت.");
+        return;
+      }
+      const code = String(Math.floor(1000 + Math.random() * 9000));
+      roomCode = code;
+      const myName = document.getElementById('playerNameInput').value.trim() || 'لاعب 1';
+      localPlayerId = 'p0';
+
+      roomRef = rtdb.ref(`rooms/${code}`);
+      roomRef.set({
+        code, maxPlayers: selectedMaxPlayers, status: 'waiting', hostId: localPlayerId,
+        playersList: [{ id: localPlayerId, name: myName }], gameState: null
+      });
+
+      closeOnlineLobbyModal();
+      showWaitingRoomModal(code, [{ id: localPlayerId, name: myName }]);
+      subscribeToRoom(code);
+    }
+
+    function joinOnlineRoom() {
+      if (!isFirebaseActive) {
+        alert("يرجى أولاً ضبط إعدادات Firebase لتفعيل الانضمام للغرف.");
+        return;
+      }
+      const code = document.getElementById('roomCodeInput').value.trim().toUpperCase();
+      if (!code) { alert("أدخل كود الغرفة المكون من 4 أرقام."); return; }
+
+      const ref = rtdb.ref(`rooms/${code}`);
+      ref.once('value').then(snap => {
+        const data = snap.val();
+        if (!data) { alert("الغرفة غير موجودة!"); return; }
+        if (data.status !== 'waiting') { alert("هذه الغرفة قد بدأت لعبتها!"); return; }
+        if (data.playersList.length >= data.maxPlayers) { alert("الغرفة ممتلئة بالكامل!"); return; }
+
+        const myName = document.getElementById('playerNameInput').value.trim() || `لاعب ${data.playersList.length + 1}`;
+        localPlayerId = `p${data.playersList.length}`;
+        data.playersList.push({ id: localPlayerId, name: myName });
+
+        roomCode = code;
+        roomRef = ref;
+        ref.child('playersList').set(data.playersList);
+
+        closeOnlineLobbyModal();
+        showWaitingRoomModal(code, data.playersList);
+        subscribeToRoom(code);
+      });
+    }
+
+    function showWaitingRoomModal(code, players) {
+      document.getElementById('displayRoomCode').textContent = code;
+      document.getElementById('waitingPlayersCount').textContent = `${players.length} / ${selectedMaxPlayers}`;
+      const list = document.getElementById('waitingPlayersList');
+      list.innerHTML = players.map(p => `
+        <div class="flex items-center justify-between bg-slate-800/80 px-3 py-1.5 rounded-xl text-xs font-bold text-amber-200">
+          <span>👑 ${p.name}</span>
+          <span class="text-[10px] text-emerald-400">متصل</span>
+        </div>
+      `).join('');
+
+      document.getElementById('roomWaitingModal').classList.remove('hidden');
+      document.getElementById('roomWaitingModal').classList.add('flex');
+    }
+
+    function subscribeToRoom(code) {
+      if (roomRef) roomRef.off();
+      roomRef = rtdb.ref(`rooms/${code}`);
+      roomRef.on('value', snap => {
+        const data = snap.val();
+        if (!data) return;
+
+        showWaitingRoomModal(code, data.playersList);
+
+        if (data.status === 'waiting' && data.hostId === localPlayerId && data.playersList.length === data.maxPlayers) {
+          initializeOnlineGame(code, data.playersList);
+          return;
+        }
+
+        if (data.status === 'playing' && data.gameState) {
+          document.getElementById('roomWaitingModal').classList.add('hidden');
+          document.getElementById('roomWaitingModal').classList.remove('flex');
+          document.getElementById('mainLobbyScreen').classList.add('hidden');
+          gameMode = 'online';
+          document.getElementById('modeBadge').textContent = `أونلاين (${data.playersList.length} لاعبين)`;
+
+          state = data.gameState;
+          renderAll();
+        }
+      });
+    }
+
+    function initializeOnlineGame(code, playersList) {
+      const deck = buildDeck();
+      const playersObj = {};
+      const order = playersList.map(p => p.id);
+
+      order.forEach(pid => {
+        const pObj = playersList.find(p => p.id === pid);
+        playersObj[pid] = {
+          id: pid, name: pObj.name,
+          hand: [deck.pop(), deck.pop(), deck.pop()],
+          fortress: [deck.pop(), deck.pop()],
+          captures: [], bonusPoints: 0
+        };
+      });
+
+      const initialGameState = {
+        players: playersObj, playerOrder: order, turnIndex: 0,
+        deck: deck, field: [deck.pop(), deck.pop()], discard: [],
+        doubleStrikeActive: false, lastCapturer: null,
+        selectedHandCardId: null, selectedTargetPlayerId: null,
+        selectedFortressCardIds: [], selectedFieldCardIds: [],
+        pendingCounter: null, pendingHealCardId: null, gameOver: false,
+        battleLogs: [`🎬 بدأت المباراة أونلاين بين ${playersList.map(p => p.name).join(' و ')}!`]
+      };
+
+      rtdb.ref(`rooms/${code}`).update({ status: 'playing', gameState: initialGameState });
+    }
+
+    function syncStateToFirestore() {
+      if (gameMode !== 'online' || !roomRef) return;
+      roomRef.child('gameState').set(state);
+    }
+
+    function leaveOnlineRoom() {
+      returnToLobby();
+    }
+
+    function copyRoomCode() {
+      if (!roomCode) return;
+      navigator.clipboard?.writeText(roomCode);
+      alert(`تم نسخ كود الغرفة (${roomCode})!`);
+    }
+
+    function getCurrentTurnPlayerId() { return state.playerOrder[state.turnIndex]; }
+
+    function addLog(msg, tone = 'slate') {
+      const colors = {
+        amber: 'bg-amber-500/15 border-amber-400/40 text-amber-200',
+        emerald: 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200',
+        rose: 'bg-rose-500/15 border-rose-400/40 text-rose-200',
+        sky: 'bg-sky-500/15 border-sky-400/40 text-sky-200',
+        slate: 'bg-white/5 border-white/10 text-slate-200'
+      };
+      const formatted = `<div class="p-1.5 rounded-xl border ${colors[tone] || colors.slate}">${msg}</div>`;
+      if (!state.battleLogs) state.battleLogs = [];
+      state.battleLogs.unshift(formatted);
+      const box = document.getElementById('battleLogContainer');
+      if (box) box.innerHTML = state.battleLogs.slice(0, 30).join('');
+    }
+
+    function isFortressBattalion(fortress) {
+      if (!fortress || fortress.length < 3) return false;
+      const sameSuit = fortress.every(c => c.suit === fortress[0].suit);
+      const sameRank = fortress.every(c => c.rank === fortress[0].rank);
+      return sameSuit || sameRank;
+    }
+
+    function canAttackFortressTarget(attackCard, targetCards, defenderFortress) {
+      if (!targetCards || targetCards.length === 0) return false;
+      const battalion = isFortressBattalion(defenderFortress);
+      if (battalion && attackCard.rank !== 1 && attackCard.rank !== 12) return false;
+      if (targetCards.length === 1) {
+        const t = targetCards[0];
+        if (attackCard.rank === 1 && t.rank !== 12) return true;
+        return attackCard.rank === t.rank;
+      }
+      if (targetCards.length === 2) {
+        if (targetCards.some(c => c.suit === 'oros')) return false;
+        return attackCard.rank === (targetCards[0].rank + targetCards[1].rank);
+      }
+      return false;
+    }
+
+    function canCaptureFieldTarget(playCard, targetCards) {
+      if (!targetCards || targetCards.length === 0) return false;
+      if (targetCards.length === 1) {
+        const t = targetCards[0];
+        if (playCard.rank === 1 && t.rank !== 12) return true;
+        return playCard.rank === t.rank;
+      }
+      if (targetCards.length === 2) {
+        if (targetCards.some(c => c.suit === 'oros')) return false;
+        return playCard.rank === (targetCards[0].rank + targetCards[1].rank);
+      }
+      return false;
+    }
+
+    function calculateScore(pid) {
+      const p = state.players[pid];
+      if (!p) return { total: 0 };
+      const baseCards = p.captures.length;
+      const goldCards = p.captures.filter(c => c.suit === 'oros').length;
+      const faceCards = p.captures.filter(c => c.rank >= 10).length;
+      const bonus = p.bonusPoints || 0;
+
+      let highestCaptures = true;
+      Object.keys(state.players).forEach(otherId => {
+        if (otherId !== pid && state.players[otherId].captures.length >= p.captures.length) {
+          highestCaptures = false;
+        }
+      });
+      const majorityBonus = (p.captures.length > 0 && highestCaptures) ? 3 : 0;
+      return { baseCards, goldCards, faceCards, bonus, majorityBonus, total: baseCards + goldCards + faceCards + bonus + majorityBonus };
+    }
+
+    function refillHand(pid) {
+      const p = state.players[pid];
+      let drawn = 0;
+      while (p.hand.length < 3 && state.deck.length > 0) {
+        p.hand.push(state.deck.pop());
+        drawn++;
+      }
+      if (drawn > 0) addLog(`🃏 ${p.name} سحب ${drawn} بطاقة لتعويض يده.`, 'slate');
+      if (state.deck.length === 0) {
+        document.getElementById('finalStandBadge').classList.remove('hidden');
+        document.getElementById('finalStandBadge').classList.add('flex');
+      }
+    }
+
+    function checkAndRefillEmptyFortress(defenderId) {
+      const def = state.players[defenderId];
+      if (def.fortress.length === 0) {
+        if (def.hand.length > 0) {
+          def.hand.sort((a, b) => (b.suit === 'oros' ? 20 : b.rank) - (a.suit === 'oros' ? 20 : a.rank));
+          const forcedCard = def.hand.shift();
+          def.fortress.push(forcedCard);
+          addLog(`🏰 انهار حصن ${def.name}! تم إنزال <strong>${forcedCard.label}</strong> تلقائياً لتعويضه.`, 'amber');
+          return true;
+        } else {
+          endGame(defenderId, `سقوط حصن ${def.name} بضربة قاضية بدون ورق لتعويضه!`);
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function checkFieldExplosion() {
+      if (state.field.length >= 6) {
+        const burned = [...state.field];
+        state.discard.push(...burned);
+        state.field = [];
+        addLog(`💥 <strong>انفجار الساحة!</strong> وصلت الساحة لـ 6 بطاقات فاحترقت جميعاً إلى المستهلك.`, 'rose');
+        let revealed = 0;
+        while (revealed < 2 && state.deck.length > 0) {
+          state.field.push(state.deck.pop());
+          revealed++;
+        }
+        if (revealed > 0) addLog(`✨ كُشفت ${revealed} بطاقة جديدة من المخزون.`, 'amber');
+      }
+    }
+
+    function checkEndOfGameConditions() {
+      if (state.gameOver) return true;
+      const allHandsEmpty = Object.values(state.players).every(p => p.hand.length === 0);
+      if (state.deck.length === 0 && allHandsEmpty) {
+        if (state.field.length > 0 && state.lastCapturer && state.players[state.lastCapturer]) {
+          const swept = [...state.field];
+          state.field = [];
+          state.players[state.lastCapturer].captures.push(...swept);
+          addLog(`🧹 <strong>كاسح الساحة الأخير:</strong> ذهبت بطاقات الساحة المتبقية (${swept.length}) لغنائم ${state.players[state.lastCapturer].name}!`, 'amber');
+        }
+        endGame(null, 'انتهت بطاقات المخزون وأيدي كل اللاعبين!');
+        return true;
+      }
+      return false;
+    }
+
+    function endGame(collapsedPlayerId, reason) {
+      state.gameOver = true;
+      const modal = document.getElementById('gameOverModal');
+      document.getElementById('endReason').textContent = reason;
+
+      const scores = Object.keys(state.players).map(pid => ({
+        pid, name: state.players[pid].name, score: calculateScore(pid)
+      }));
+      scores.sort((a, b) => b.score.total - a.score.total);
+
+      const grid = document.getElementById('endScoresGrid');
+      grid.innerHTML = scores.map(s => `
+        <div class="bg-slate-800/80 border border-amber-500/30 rounded-xl p-2.5">
+          <h4 class="font-black text-amber-300 text-xs mb-1 pb-1 border-b border-white/10">${s.name}</h4>
+          <div class="space-y-0.5 text-[11px] text-slate-200">
+            <div>البطاقات: +${s.score.baseCards}</div>
+            <div>الذهب: +${s.score.goldCards}</div>
+            <div>الصور (10/11/12): +${s.score.faceCards}</div>
+            <div>الرمق الأخير: +${s.score.bonus}</div>
+            <div>الأكثرية: +${s.score.majorityBonus}</div>
+            <div class="pt-1 text-emerald-300 font-black">المجموع: ${s.score.total} نقطة</div>
+          </div>
+        </div>
+      `).join('');
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      syncStateToFirestore();
+    }
+
+    function executeRaidOnFortress(attackerId, attackCard, defenderId, targetIds) {
+      const defender = state.players[defenderId];
+      const attacker = state.players[attackerId];
+
+      const counterCard = defender.hand.find(c => c.rank === attackCard.rank);
+      if (counterCard) {
+        if (gameMode === 'vsAi' && defenderId === 'p1') {
+          state.pendingCounter = { attackerId, attackCard, defenderId, targetIds, counterCard };
+          showPlayerCounterModal(attackCard, counterCard);
+          return;
+        } else if (gameMode === 'vsAi' && defenderId === 'ai') {
+          if (Math.random() < 0.75) {
+            attacker.hand = attacker.hand.filter(c => c.id !== attackCard.id);
+            defender.hand = defender.hand.filter(c => c.id !== counterCard.id);
+            state.discard.push(attackCard, counterCard);
+            addLog(`🛡️ <strong>صدّ فوري من الكمبيوتر!</strong> كشف <strong>${counterCard.label}</strong> وأحرق الورقتين!`, 'rose');
+            finishTurnAfterAction(attackerId, false);
+            return;
+          }
+        } else if (gameMode === 'online') {
+          state.pendingCounter = { attackerId, attackCard, defenderId, targetIds, counterCard };
+          syncStateToFirestore();
+          renderAll();
+          return;
+        }
+      }
+
+      applySuccessfulFortressRaid(attackerId, attackCard, defenderId, targetIds);
+    }
+
+    function applySuccessfulFortressRaid(attackerId, attackCard, defenderId, targetIds) {
+      const attacker = state.players[attackerId];
+      const defender = state.players[defenderId];
+
+      const capturedCards = defender.fortress.filter(c => targetIds.includes(c.id));
+      defender.fortress = defender.fortress.filter(c => !targetIds.includes(c.id));
+      attacker.hand = attacker.hand.filter(c => c.id !== attackCard.id);
+
+      attacker.captures.push(...capturedCards);
+      state.lastCapturer = attackerId;
+
+      if (state.deck.length === 0) {
+        const extra = capturedCards.reduce((acc, c) => acc + (c.suit === 'oros' ? 2 : 1) + (c.rank >= 10 ? 1 : 0), 0);
+        attacker.bonusPoints += extra;
+        addLog(`🔥 <strong>مكافأة الرمق الأخير (+${extra} نقاط)!</strong>`, 'amber');
+      }
+
+      if (attackCard.rank === 12) {
+        state.discard.push(...state.field, attackCard);
+        state.field = [];
+        let rev = 0;
+        while (rev < 2 && state.deck.length > 0) { state.field.push(state.deck.pop()); rev++; }
+        addLog(`👑 <strong>الملك (12):</strong> مسح الساحة وأخرج ${rev} بطاقة جديدة.`, 'amber');
+      } else {
+        state.field.push(attackCard);
+      }
+
+      addLog(`⚔️ <strong>غارة ناجحة!</strong> ${attacker.name} هاجم حصن ${defender.name} بـ <strong>${attackCard.label}</strong> واقتنص <strong>${capturedCards.map(c => c.label).join(' + ')}</strong>!`, 'emerald');
+
+      if (attackCard.suit === 'espadas' && defender.hand.length > 0) {
+        const randIdx = Math.floor(Math.random() * defender.hand.length);
+        const dropped = defender.hand.splice(randIdx, 1)[0];
+        state.field.push(dropped);
+        addLog(`🗡️ <strong>قدرة السيوف:</strong> أُجبر ${defender.name} على رمي <strong>${dropped.label}</strong> في الساحة!`, 'sky');
+      }
+
+      checkFieldExplosion();
+      if (!checkAndRefillEmptyFortress(defenderId)) return;
+
+      finishTurnAfterAction(attackerId, false);
+    }
+
+    function executeFieldCapture(actorId, playCard, targetIds) {
+      const actor = state.players[actorId];
+      const captured = state.field.filter(c => targetIds.includes(c.id));
+      state.field = state.field.filter(c => !targetIds.includes(c.id));
+      actor.hand = actor.hand.filter(c => c.id !== playCard.id);
+
+      actor.captures.push(...captured);
+      state.lastCapturer = actorId;
+
+      if (playCard.rank === 12) {
+        state.discard.push(...state.field, playCard);
+        state.field = [];
+        let rev = 0;
+        while (rev < 2 && state.deck.length > 0) { state.field.push(state.deck.pop()); rev++; }
+        addLog(`👑 <strong>الملك (12):</strong> مسح الساحة وأخرج ${rev} بطاقة جديدة.`, 'amber');
+      } else {
+        state.field.push(playCard);
+      }
+
+      const isDoubleStrike = captured.length >= 2;
+      addLog(`🎯 ${actor.name} التقط <strong>${captured.map(c => c.label).join(' + ')}</strong> بـ <strong>${playCard.label}</strong>.`, 'emerald');
+
+      checkFieldExplosion();
+
+      const canFollowUpRaid = isDoubleStrike && actor.hand.length > 0;
+      if (canFollowUpRaid) addLog(`⚡ <strong>ضربة مزدوجة!</strong> حصل ${actor.name} على غارة إضافية على الحصن!`, 'sky');
+
+      finishTurnAfterAction(actorId, canFollowUpRaid);
+    }
+
+    function executeFortify(actorId, card) {
+      const actor = state.players[actorId];
+      if (actor.fortress.length >= 3) return;
+
+      actor.hand = actor.hand.filter(c => c.id !== card.id);
+      actor.fortress.push(card);
+
+      addLog(`🛡️ ${actor.name} حصّن دفاعه بـ <strong>${card.label}</strong>.`, 'emerald');
+
+      if (isFortressBattalion(actor.fortress)) {
+        addLog(`🏰✨ <strong>كتيبة محصّنة!</strong> مكتملة لدى ${actor.name} (حماية من الهجمات العادية).`, 'amber');
+      }
+
+      if (card.suit === 'copas' && state.discard.length > 0) {
+        if (actorId === localPlayerId) {
+          openCupsHealModal();
+          return;
+        } else if (gameMode === 'vsAi' && actorId === 'ai') {
+          const recovered = state.discard.pop();
+          actor.hand.push(recovered);
+          addLog(`🏆 <strong>قدرة الكؤوس:</strong> استعاد الكمبيوتر <strong>${recovered.label}</strong> من المستهلك!`, 'sky');
+        }
+      }
+
+      finishTurnAfterAction(actorId, false);
+    }
+
+    function executeTacticalSwap(actorId, handCard, fieldCard) {
+      const actor = state.players[actorId];
+      actor.hand = actor.hand.filter(c => c.id !== handCard.id);
+      state.field = state.field.filter(c => c.id !== fieldCard.id);
+
+      state.field.push(handCard);
+      actor.hand.push(fieldCard);
+
+      addLog(`🔄 <strong>مناورة تبديل:</strong> بدّل ${actor.name} <strong>${handCard.label}</strong> بـ <strong>${fieldCard.label}</strong>.`, 'sky');
+      finishTurnAfterAction(actorId, false);
+    }
+
+    function executePassDrop(actorId, handCard) {
+      const actor = state.players[actorId];
+      actor.hand = actor.hand.filter(c => c.id !== handCard.id);
+
+      if (handCard.rank === 12) {
+        state.discard.push(...state.field, handCard);
+        state.field = [];
+        let rev = 0;
+        while (rev < 2 && state.deck.length > 0) { state.field.push(state.deck.pop()); rev++; }
+        addLog(`👑 <strong>الملك (12):</strong> مسح الساحة.`, 'amber');
+      } else {
+        state.field.push(handCard);
+        addLog(`⏭️ <strong>تمرير:</strong> ألقى ${actor.name} <strong>${handCard.label}</strong> في الساحة.`, 'slate');
+      }
+
+      checkFieldExplosion();
+      finishTurnAfterAction(actorId, false);
+    }
+
+    function finishTurnAfterAction(actorId, grantDoubleStrike) {
+      clearSelections();
+
+      if (checkEndOfGameConditions()) {
+        syncStateToFirestore();
+        return;
+      }
+
+      if (grantDoubleStrike) {
+        state.doubleStrikeActive = true;
+        syncStateToFirestore();
+        renderAll();
+        if (gameMode === 'vsAi' && getCurrentTurnPlayerId() === 'ai') {
+          setTimeout(runAiTurn, 850);
+        }
+        return;
+      }
+
+      state.doubleStrikeActive = false;
+      refillHand(actorId);
+
+      if (checkEndOfGameConditions()) {
+        syncStateToFirestore();
+        return;
+      }
+
+      state.turnIndex = (state.turnIndex + 1) % state.playerOrder.length;
+      syncStateToFirestore();
+      renderAll();
+
+      if (gameMode === 'vsAi' && getCurrentTurnPlayerId() === 'ai' && !state.gameOver) {
+        setTimeout(runAiTurn, 950);
+      }
+    }
+
+    function runAiTurn() {
+      if (state.gameOver || getCurrentTurnPlayerId() !== 'ai') return;
+      const ai = state.players.ai;
+      const player = state.players.p1;
+
+      if (ai.hand.length === 0) { finishTurnAfterAction('ai', false); return; }
+
+      for (const card of ai.hand) {
+        for (const fCard of player.fortress) {
+          if (canAttackFortressTarget(card, [fCard], player.fortress)) {
+            executeRaidOnFortress('ai', card, 'p1', [fCard.id]);
+            return;
+          }
+        }
+        if (player.fortress.length >= 2) {
+          for (let i = 0; i < player.fortress.length; i++) {
+            for (let j = i + 1; j < player.fortress.length; j++) {
+              const pair = [player.fortress[i], player.fortress[j]];
+              if (canAttackFortressTarget(card, pair, player.fortress)) {
+                executeRaidOnFortress('ai', card, 'p1', pair.map(c => c.id));
+                return;
+              }
+            }
+          }
+        }
+      }
+
+      if (state.doubleStrikeActive) { finishTurnAfterAction('ai', false); return; }
+
+      if (state.field.length >= 2) {
+        for (const card of ai.hand) {
+          for (let i = 0; i < state.field.length; i++) {
+            for (let j = i + 1; j < state.field.length; j++) {
+              const pair = [state.field[i], state.field[j]];
+              if (canCaptureFieldTarget(card, pair)) {
+                executeFieldCapture('ai', card, pair.map(c => c.id));
+                return;
+              }
+            }
+          }
+        }
+      }
+
+      for (const card of ai.hand) {
+        for (const fCard of state.field) {
+          if (canCaptureFieldTarget(card, [fCard])) {
+            executeFieldCapture('ai', card, [fCard.id]);
+            return;
+          }
+        }
+      }
+
+      if (ai.fortress.length < 3) {
+        const best = [...ai.hand].sort((a, b) => b.rank - a.rank)[0];
+        executeFortify('ai', best);
+        return;
+      }
+
+      executePassDrop('ai', ai.hand[0]);
+    }
+
+    function clearSelections() {
+      state.selectedHandCardId = null;
+      state.selectedTargetPlayerId = null;
+      state.selectedFortressCardIds = [];
+      state.selectedFieldCardIds = [];
+    }
+
+    function toggleSelectHandCard(cardId) {
+      if (getCurrentTurnPlayerId() !== localPlayerId || state.gameOver) return;
+      if (state.selectedHandCardId === cardId) {
+        clearSelections();
+      } else {
+        state.selectedHandCardId = cardId;
+        state.selectedTargetPlayerId = null;
+        state.selectedFortressCardIds = [];
+        state.selectedFieldCardIds = [];
+      }
+      renderAll();
+    }
+
+    function toggleSelectFieldCard(cardId) {
+      if (getCurrentTurnPlayerId() !== localPlayerId || state.gameOver || !state.selectedHandCardId || state.doubleStrikeActive) return;
+      state.selectedTargetPlayerId = null;
+      state.selectedFortressCardIds = [];
+
+      if (state.selectedFieldCardIds.includes(cardId)) {
+        state.selectedFieldCardIds = state.selectedFieldCardIds.filter(id => id !== cardId);
+      } else {
+        if (state.selectedFieldCardIds.length >= 2) state.selectedFieldCardIds.shift();
+        state.selectedFieldCardIds.push(cardId);
+      }
+      renderAll();
+    }
+
+    function toggleSelectOpponentFortressCard(targetPid, cardId) {
+      if (getCurrentTurnPlayerId() !== localPlayerId || state.gameOver || !state.selectedHandCardId) return;
+      state.selectedFieldCardIds = [];
+      state.selectedTargetPlayerId = targetPid;
+
+      if (state.selectedFortressCardIds.includes(cardId)) {
+        state.selectedFortressCardIds = state.selectedFortressCardIds.filter(id => id !== cardId);
+      } else {
+        if (state.selectedFortressCardIds.length >= 2) state.selectedFortressCardIds.shift();
+        state.selectedFortressCardIds.push(cardId);
+      }
+      renderAll();
+    }
+
+    function renderAll() {
+      if (!state.players || !state.players[localPlayerId]) return;
+
+      const currentTurnPid = getCurrentTurnPlayerId();
+      const isMyTurn = currentTurnPid === localPlayerId;
+      const turnPlayer = state.players[currentTurnPid];
+
+      const banner = document.getElementById('turnBanner');
+      if (state.gameOver) {
+        banner.textContent = 'انتهت المعركة!';
+        banner.className = 'text-xs text-amber-300 font-bold';
+      } else if (isMyTurn) {
+        banner.textContent = state.doubleStrikeActive ? '⚡ دورك (ضربة مزدوجة): هاجم حصن الخصم' : '🟢 دورك الآن — اختر بطاقة من يدك';
+        banner.className = 'text-xs text-emerald-300 font-bold';
+      } else {
+        banner.textContent = `⏳ دور ${turnPlayer ? turnPlayer.name : ''}...`;
+        banner.className = 'text-xs text-rose-300 font-bold';
+      }
+
+      document.getElementById('doubleStrikeBadge').classList.toggle('hidden', !state.doubleStrikeActive);
+      document.getElementById('doubleStrikeBadge').classList.toggle('flex', state.doubleStrikeActive);
+
+      document.getElementById('deckCountBadge').textContent = state.deck.length;
+      document.getElementById('discardCountBadge').textContent = `${state.discard.length} محروقة`;
+      document.getElementById('fieldCount').textContent = state.field.length;
+
+      const opponentsBox = document.getElementById('opponentsSection');
+      opponentsBox.innerHTML = '';
+
+      const opponentIds = state.playerOrder.filter(id => id !== localPlayerId);
+      opponentsBox.className = opponentIds.length === 2 ? 'grid grid-cols-1 md:grid-cols-2 gap-2.5' : 'grid grid-cols-1 gap-2.5';
+
+      const selectedHandCard = state.players[localPlayerId].hand.find(c => c.id === state.selectedHandCardId) || null;
+
+      opponentIds.forEach(oppId => {
+        const opp = state.players[oppId];
+        const isBattalion = isFortressBattalion(opp.fortress);
+        const oppDiv = document.createElement('div');
+        oppDiv.className = 'bg-black/30 border border-white/10 rounded-2xl p-2.5 flex flex-col sm:flex-row items-center justify-between gap-2.5';
+
+        let handCardsHTML = '';
+        opp.hand.forEach(() => {
+          handCardsHTML += createCardElement(null, { faceDown: true, small: true }).outerHTML;
+        });
+
+        oppDiv.innerHTML = `
+          <div class="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-start">
+            <div class="flex items-center gap-2">
+              <div class="w-9 h-9 rounded-xl bg-rose-950 border border-rose-500/50 flex items-center justify-center text-base shadow">⚔️</div>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-bold text-rose-200 text-xs">${opp.name}</span>
+                  ${state.lastCapturer === oppId ? '<span class="text-[8px] bg-amber-400 text-slate-950 font-black px-1.5 py-0.5 rounded-full">آخر ملتقط</span>' : ''}
+                </div>
+                <div class="flex items-center gap-2 text-[10px] text-slate-300">
+                  <span>الغنائم: <strong class="text-amber-300">${opp.captures.length}</strong></span>
+                  <span>النقاط: <strong class="text-emerald-300">${calculateScore(oppId).total}</strong></span>
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1">${handCardsHTML}</div>
+          </div>
+          <div class="flex flex-col items-center sm:items-end w-full sm:w-auto">
+            <span class="text-[10px] font-bold text-rose-200 mb-0.5">🏰 حصن ${opp.name} (${opp.fortress.length}/3)</span>
+            <div id="fortressBox_${oppId}" class="flex items-center justify-center gap-1.5 min-h-[132px] sm:min-h-[156px] px-2 py-1 rounded-xl bg-black/25 border border-rose-500/20 ${isBattalion ? 'battalion-glow' : ''}"></div>
+          </div>
+        `;
+
+        opponentsBox.appendChild(oppDiv);
+
+        const fortContainer = oppDiv.querySelector(`#fortressBox_${oppId}`);
+        opp.fortress.forEach(card => {
+          const isPicked = state.selectedTargetPlayerId === oppId && state.selectedFortressCardIds.includes(card.id);
+          const isSingleValid = selectedHandCard && canAttackFortressTarget(selectedHandCard, [card], opp.fortress);
+          fortContainer.appendChild(createCardElement(card, {
+            pickedTarget: isPicked,
+            validTarget: !isPicked && isSingleValid,
+            onClick: () => toggleSelectOpponentFortressCard(oppId, card.id)
+          }));
+        });
+      });
+
+      const fieldBox = document.getElementById('raidFieldContainer');
+      fieldBox.innerHTML = '';
+      state.field.forEach(card => {
+        const isPicked = state.selectedFieldCardIds.includes(card.id);
+        const isSingleValid = selectedHandCard && !state.doubleStrikeActive && canCaptureFieldTarget(selectedHandCard, [card]);
+        fieldBox.appendChild(createCardElement(card, {
+          pickedTarget: isPicked,
+          validTarget: !isPicked && isSingleValid,
+          onClick: () => toggleSelectFieldCard(card.id)
+        }));
+      });
+
+      const me = state.players[localPlayerId];
+      document.getElementById('localPlayerNameLabel').textContent = `${me.name} (أنت)`;
+      document.getElementById('playerCapturesCount').textContent = me.captures.length;
+      document.getElementById('playerLiveScore').textContent = calculateScore(localPlayerId).total;
+      document.getElementById('playerFortressCount').textContent = me.fortress.length;
+      document.getElementById('playerLastCapturerTag').classList.toggle('hidden', state.lastCapturer !== localPlayerId);
+
+      const playerHandBox = document.getElementById('playerHandContainer');
+      playerHandBox.innerHTML = '';
+      me.hand.forEach(card => {
+        playerHandBox.appendChild(createCardElement(card, {
+          selected: card.id === state.selectedHandCardId,
+          onClick: () => toggleSelectHandCard(card.id)
+        }));
+      });
+
+      const playerFortBox = document.getElementById('playerFortressContainer');
+      playerFortBox.innerHTML = '';
+      playerFortBox.classList.toggle('battalion-glow', isFortressBattalion(me.fortress));
+      me.fortress.forEach(card => {
+        playerFortBox.appendChild(createCardElement(card));
+      });
+
+      if (state.pendingCounter && state.pendingCounter.defenderId === localPlayerId) {
+        showPlayerCounterModal(state.pendingCounter.attackCard, state.pendingCounter.counterCard);
+      }
+
+      renderActionBar(selectedHandCard);
+    }
+
+    function renderActionBar(selectedHandCard) {
+      const help = document.getElementById('actionHelpText');
+      const btns = document.getElementById('actionButtonsGroup');
+      btns.innerHTML = '';
+
+      const isMyTurn = getCurrentTurnPlayerId() === localPlayerId;
+
+      if (state.gameOver || !isMyTurn) {
+        help.textContent = state.gameOver ? 'انتهت المعركة.' : 'انتظر دور الخصم...';
+        return;
+      }
+
+      if (!selectedHandCard) {
+        help.textContent = state.doubleStrikeActive ? '⚡ اختر بطاقة من يدك لمهاجمة حصن خصم.' : 'انقر على بطاقة في يدك لرؤية الحركات المتاحة.';
+        if (state.doubleStrikeActive) {
+          const skipBtn = document.createElement('button');
+          skipBtn.className = 'bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl cursor-pointer';
+          skipBtn.textContent = 'إنهاء الضربة المزدوجة وسحب الورق';
+          skipBtn.onclick = () => finishTurnAfterAction(localPlayerId, false);
+          btns.appendChild(skipBtn);
+        }
+        return;
+      }
+
+      help.innerHTML = `البطاقة المختارة: <strong class="text-amber-300">${selectedHandCard.label}</strong> — اختر حركة:`;
+
+      if (state.selectedTargetPlayerId && state.selectedFortressCardIds.length > 0) {
+        const targetOpp = state.players[state.selectedTargetPlayerId];
+        const pickedFortCards = targetOpp.fortress.filter(c => state.selectedFortressCardIds.includes(c.id));
+        if (canAttackFortressTarget(selectedHandCard, pickedFortCards, targetOpp.fortress)) {
+          const raidBtn = document.createElement('button');
+          raidBtn.className = 'bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black px-3.5 py-1.5 rounded-xl shadow animate-pulse cursor-pointer';
+          raidBtn.textContent = `⚔️ شنّ غارة على حصن ${targetOpp.name}`;
+          raidBtn.onclick = () => executeRaidOnFortress(localPlayerId, selectedHandCard, state.selectedTargetPlayerId, state.selectedFortressCardIds);
+          btns.appendChild(raidBtn);
+        }
+      }
+
+      if (!state.doubleStrikeActive) {
+        const pickedFieldCards = state.field.filter(c => state.selectedFieldCardIds.includes(c.id));
+        if (pickedFieldCards.length > 0 && canCaptureFieldTarget(selectedHandCard, pickedFieldCards)) {
+          const capBtn = document.createElement('button');
+          capBtn.className = 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-black px-3.5 py-1.5 rounded-xl shadow cursor-pointer';
+          capBtn.textContent = `🎯 التقاط من الساحة (${pickedFieldCards.map(c => c.rank).join(' + ')})`;
+          capBtn.onclick = () => executeFieldCapture(localPlayerId, selectedHandCard, state.selectedFieldCardIds);
+          btns.appendChild(capBtn);
+        }
+
+        if (pickedFieldCards.length === 1 && state.field.length < 5) {
+          const swapBtn = document.createElement('button');
+          swapBtn.className = 'bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-black px-3 py-1.5 rounded-xl shadow cursor-pointer';
+          swapBtn.textContent = `🔄 تبديل تكتيكي`;
+          swapBtn.onclick = () => executeTacticalSwap(localPlayerId, selectedHandCard, pickedFieldCards[0]);
+          btns.appendChild(swapBtn);
+        }
+
+        const me = state.players[localPlayerId];
+        if (me.fortress.length < 3) {
+          const fortBtn = document.createElement('button');
+          fortBtn.className = 'bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black px-3 py-1.5 rounded-xl shadow cursor-pointer';
+          fortBtn.textContent = selectedHandCard.suit === 'copas' ? '🛡️🏆 تحصين + قدرة الكؤوس' : '🛡️ وضع في حصنك (تحصين)';
+          fortBtn.onclick = () => executeFortify(localPlayerId, selectedHandCard);
+          btns.appendChild(fortBtn);
+        }
+
+        const passBtn = document.createElement('button');
+        passBtn.className = 'bg-slate-700 hover:bg-slate-600 text-slate-100 text-[11px] font-bold px-3 py-1.5 rounded-xl border border-slate-500/40 cursor-pointer';
+        passBtn.textContent = selectedHandCard.rank === 12 ? '👑 لعب الملك (12) لمسح الساحة' : '⏭️ رمي في الساحة (تمرير)';
+        passBtn.onclick = () => executePassDrop(localPlayerId, selectedHandCard);
+        btns.appendChild(passBtn);
+      }
+    }
+
+    function showPlayerCounterModal(attackCard, counterCard) {
+      const modal = document.getElementById('counterModal');
+      document.getElementById('counterModalDesc').innerHTML = `
+        هناك هجوم على حصنك ببطاقة <strong class="text-rose-300">${attackCard.label}</strong>!<br>
+        لديك في يدك <strong class="text-emerald-300">${counterCard.label}</strong> بنفس الرقم. هل تريد تفعيل الصد الفوري؟
+      `;
+      const preview = document.getElementById('counterCardsPreview');
+      preview.innerHTML = '';
+      preview.appendChild(createCardElement(attackCard, { small: true }));
+      const vs = document.createElement('span'); vs.className = 'text-xl font-black text-amber-400'; vs.textContent = '⚡';
+      preview.appendChild(vs);
+      preview.appendChild(createCardElement(counterCard, { small: true }));
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function resolvePlayerCounter(accepted) {
+      document.getElementById('counterModal').classList.add('hidden');
+      document.getElementById('counterModal').classList.remove('flex');
+
+      const pending = state.pendingCounter;
+      state.pendingCounter = null;
+      if (!pending) return;
+
+      if (accepted) {
+        state.players[pending.attackerId].hand = state.players[pending.attackerId].hand.filter(c => c.id !== pending.attackCard.id);
+        state.players[pending.defenderId].hand = state.players[pending.defenderId].hand.filter(c => c.id !== pending.counterCard.id);
+        state.discard.push(pending.attackCard, pending.counterCard);
+        addLog(`🛡️⚡ <strong>صدّ فوري ناجح!</strong> كشف ${state.players[pending.defenderId].name} ورقة الصد وأحرق الورقتين!`, 'emerald');
+        finishTurnAfterAction(pending.attackerId, false);
+      } else {
+        applySuccessfulFortressRaid(pending.attackerId, pending.attackCard, pending.defenderId, pending.targetIds);
+      }
+    }
+
+    function openCupsHealModal() {
+      state.pendingHealCardId = state.discard[state.discard.length - 1]?.id || null;
+      const list = document.getElementById('cupsHealCardsList');
+      list.innerHTML = '';
+
+      state.discard.forEach(card => {
+        const el = createCardElement(card, {
+          small: true,
+          selected: card.id === state.pendingHealCardId,
+          onClick: () => {
+            state.pendingHealCardId = card.id;
+            openCupsHealModal();
+          }
+        });
+        list.appendChild(el);
+      });
+
+      const me = state.players[localPlayerId];
+      const fortBtn = document.getElementById('healToFortressBtn');
+      fortBtn.disabled = me.fortress.length >= 3;
+      fortBtn.classList.toggle('opacity-40', me.fortress.length >= 3);
+
+      const modal = document.getElementById('cupsHealModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function confirmCupsHeal(destination) {
+      const card = state.discard.find(c => c.id === state.pendingHealCardId);
+      if (!card) return skipCupsHeal();
+
+      const me = state.players[localPlayerId];
+      state.discard = state.discard.filter(c => c.id !== card.id);
+      if (destination === 'fortress' && me.fortress.length < 3) {
+        me.fortress.push(card);
+        addLog(`🏆✨ <strong>قدرة الكؤوس:</strong> استعدت <strong>${card.label}</strong> إلى حصنك!`, 'sky');
+      } else {
+        me.hand.push(card);
+        addLog(`🏆✨ <strong>قدرة الكؤوس:</strong> استعدت <strong>${card.label}</strong> إلى يدك!`, 'sky');
+      }
+
+      document.getElementById('cupsHealModal').classList.add('hidden');
+      document.getElementById('cupsHealModal').classList.remove('flex');
+      finishTurnAfterAction(localPlayerId, false);
+    }
+
+    function skipCupsHeal() {
+      document.getElementById('cupsHealModal').classList.add('hidden');
+      document.getElementById('cupsHealModal').classList.remove('flex');
+      finishTurnAfterAction(localPlayerId, false);
+    }
+
+    function openDiscardViewer() {
+      const grid = document.getElementById('discardViewerGrid');
+      grid.innerHTML = '';
+      if (state.discard.length === 0) {
+        grid.innerHTML = '<p class="text-xs text-slate-400 py-4">لا توجد بطاقات محروقة حالياً.</p>';
+      } else {
+        state.discard.forEach(c => grid.appendChild(createCardElement(c, { small: true })));
+      }
+      document.getElementById('discardViewerModal').classList.remove('hidden');
+      document.getElementById('discardViewerModal').classList.add('flex');
+    }
+
+    function closeDiscardViewer() {
+      document.getElementById('discardViewerModal').classList.add('hidden');
+      document.getElementById('discardViewerModal').classList.remove('flex');
+    }
+
+    function toggleRulesModal(show) {
+      const modal = document.getElementById('rulesModal');
+      modal.classList.toggle('hidden', !show);
+      modal.classList.toggle('flex', show);
+    }
+  </script>
+</body>
+</html>
