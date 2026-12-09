@@ -7,9 +7,59 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
   
-  <!-- Firebase Compat Libraries (Realtime Database) -->
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <!-- Firebase SDK Modules -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, onSnapshot, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const firebaseConfig = typeof __firebase_config !== 'undefined' 
+      ? JSON.parse(__firebase_config) 
+      : {
+          apiKey: "demo-api-key",
+          authDomain: "demo-app.firebaseapp.com",
+          projectId: "demo-app",
+          storageBucket: "demo-app.appspot.com",
+          messagingSenderId: "123456789",
+          appId: "1:123456789:web:demo"
+        };
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'raids-of-cups-app';
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+
+    window.FB = {
+      appId, db, auth,
+      doc, setDoc, getDoc, onSnapshot, updateDoc, deleteDoc,
+      currentUser: null,
+      authReady: false
+    };
+
+    async function initAuth() {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) {
+        console.warn("Auth fallback", err);
+        await signInAnonymously(auth);
+      }
+    }
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        window.FB.currentUser = user;
+        window.FB.authReady = true;
+        if (window.onFirebaseAuthReady) window.onFirebaseAuthReady(user);
+      }
+    });
+
+    initAuth();
+  </script>
 
   <style>
     :root {
@@ -135,11 +185,8 @@
       </div>
 
       <div class="bg-black/30 border border-white/10 rounded-2xl p-4 text-right space-y-2">
-        <div class="flex items-center justify-between">
-          <label for="playerNameInput" class="block text-xs font-bold text-amber-300">اسمك في اللعبة:</label>
-          <span id="fbConnectionStatus" class="text-[11px] font-bold text-emerald-400">🟢 متصل بـ Firebase</span>
-        </div>
-        <input type="text" id="playerNameInput" maxlength="15" placeholder="أدخل اسمك هنا..." class="w-full bg-slate-800 border border-amber-500/40 rounded-xl px-4 py-2 text-white font-bold text-sm focus:outline-none focus:border-amber-400">
+        <label for="playerNameInput" class="block text-xs font-bold text-amber-300">اسمك في اللعبة:</label>
+        <input type="text" id="playerNameInput" value="باحو" maxlength="15" class="w-full bg-slate-800 border border-amber-500/40 rounded-xl px-4 py-2 text-white font-bold text-sm focus:outline-none focus:border-amber-400">
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -151,7 +198,7 @@
           </div>
         </button>
 
-        <button onclick="openOnlineLobbyModal()" class="bg-gradient-to-br from-amber-600 to-amber-800 hover:from-amber-500 hover:to-emerald-700 text-white p-5 rounded-2xl border border-amber-400/40 shadow-xl transition transform hover:-translate-y-1 text-right flex flex-col justify-between cursor-pointer">
+        <button onclick="openOnlineLobbyModal()" class="bg-gradient-to-br from-amber-600 to-amber-800 hover:from-amber-500 hover:to-amber-700 text-white p-5 rounded-2xl border border-amber-400/40 shadow-xl transition transform hover:-translate-y-1 text-right flex flex-col justify-between cursor-pointer">
           <div class="text-3xl mb-2">🌐</div>
           <div>
             <h3 class="font-black text-lg text-amber-200">لعب أونلاين مع الأصدقاء</h3>
@@ -196,7 +243,7 @@
       <div id="joinRoomPanel" class="hidden space-y-4">
         <div>
           <label for="roomCodeInput" class="block text-xs font-bold text-slate-300 mb-1.5">أدخل كود الغرفة (4 أرقام):</label>
-          <input type="text" id="roomCodeInput" placeholder="مثال: 4829" maxlength="4" class="w-full bg-slate-800 border border-amber-500/40 rounded-xl px-4 py-3 text-center text-amber-300 font-black text-xl tracking-widest focus:outline-none focus:border-amber-400">
+          <input type="text" id="roomCodeInput" placeholder="مثال: 4829" maxlength="5" class="w-full bg-slate-800 border border-amber-500/40 rounded-xl px-4 py-3 text-center text-amber-300 font-black text-xl tracking-widest focus:outline-none focus:border-amber-400 uppercase">
         </div>
         <button onclick="joinOnlineRoom()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-3 rounded-xl text-base shadow transition cursor-pointer">
           🚪 دخول الغرفة
@@ -313,7 +360,7 @@
               <div class="w-11 h-11 rounded-xl bg-emerald-900 border border-emerald-400/60 flex items-center justify-center text-xl shadow">👑</div>
               <div>
                 <div class="flex items-center gap-2">
-                  <span id="localPlayerNameLabel" class="font-bold text-emerald-200 text-sm sm:text-base">أنت</span>
+                  <span id="localPlayerNameLabel" class="font-bold text-emerald-200 text-sm sm:text-base">أنت (باحو)</span>
                   <span id="playerLastCapturerTag" class="hidden text-[10px] bg-amber-400 text-slate-950 font-black px-2 py-0.5 rounded-full">آخر ملتقط</span>
                 </div>
                 <div class="flex items-center gap-3 text-xs text-slate-300 mt-0.5">
@@ -325,7 +372,7 @@
 
             <div class="flex flex-col items-center">
               <span class="text-[11px] text-emerald-200/80 mb-1 font-semibold">بطاقات يدك</span>
-              <div id="playerHandContainer" class="flex items-center justify-center gap-2.5 min-h-[146px] sm:min-h-[170px] overflow-x-auto overflow-y-visible py-2 px-1"></div>
+              <div id="playerHandContainer" class="flex items-center justify-center gap-2.5 min-h-[146px] sm:min-h-[170px]"></div>
             </div>
           </div>
 
@@ -430,89 +477,6 @@
   </div>
 
   <script>
-    /* ==========================================================================
-       1. إعدادات FIREBASE REALTIME DATABASE الخاصة بمشروعك
-       ========================================================================== */
-    const DEFAULT_FIREBASE_CONFIG = {
-      apiKey: "AIzaSyCFnJ7e5b-sieWUwszTnZ014ajJdj-JBqc",
-      authDomain: "card-game-d82a3.firebaseapp.com",
-      databaseURL: "https://card-game-d82a3-default-rtdb.firebaseio.com/",
-      projectId: "card-game-d82a3",
-      storageBucket: "card-game-d82a3.firebasestorage.app",
-      messagingSenderId: "1:226415865834:web:152884b98e8f12d00b4c93",
-      appId: "1:226415865834:web:152884b98e8f12d00b4c93"
-    };
-
-    let rtdb = null;
-    let isFirebaseActive = false;
-
-    try {
-      if (window.firebase && DEFAULT_FIREBASE_CONFIG.apiKey) {
-        if (!firebase.apps.length) {
-          firebase.initializeApp(DEFAULT_FIREBASE_CONFIG);
-        }
-        rtdb = firebase.database();
-        isFirebaseActive = true;
-      }
-    } catch (e) {
-      console.warn("Firebase Init Error:", e);
-    }
-
-    // أداة تحويل كائنات Firebase إلى مصفوفات سليمة دائماً
-    function normalizeArray(val) {
-      if (!val) return [];
-      if (Array.isArray(val)) return val.filter(item => item !== null && item !== undefined);
-      if (typeof val === 'object') {
-        return Object.keys(val).map(k => val[k]).filter(item => item !== null && item !== undefined);
-      }
-      return [];
-    }
-
-    // معرف جلسة مستقل لكل تبويب واسم لاعب ديناميكي
-    let sessionUid = sessionStorage.getItem('raids_session_uid');
-    if (!sessionUid) {
-      sessionUid = 'p_' + Math.random().toString(36).substring(2, 10);
-      sessionStorage.setItem('raids_session_uid', sessionUid);
-    }
-
-    function initPlayerNameInput() {
-      const input = document.getElementById('playerNameInput');
-      if (!input) return;
-      let saved = localStorage.getItem('raids_player_name');
-      if (!saved || !saved.trim()) {
-        saved = 'لاعب_' + Math.floor(1000 + Math.random() * 9000);
-        localStorage.setItem('raids_player_name', saved);
-      }
-      input.value = saved;
-      input.addEventListener('input', () => {
-        if (input.value.trim()) {
-          localStorage.setItem('raids_player_name', input.value.trim());
-        }
-      });
-    }
-
-    function getPlayerDisplayName() {
-      const input = document.getElementById('playerNameInput');
-      const val = input ? input.value.trim() : '';
-      if (val) {
-        localStorage.setItem('raids_player_name', val);
-        return val;
-      }
-      return localStorage.getItem('raids_player_name') || ('لاعب_' + Math.floor(1000 + Math.random() * 9000));
-    }
-
-    window.addEventListener('DOMContentLoaded', () => {
-      initPlayerNameInput();
-      const statusEl = document.getElementById('fbConnectionStatus');
-      if (statusEl && !isFirebaseActive) {
-        statusEl.textContent = '🔴 غير متصل بـ Firebase';
-        statusEl.className = 'text-[11px] font-bold text-rose-400';
-      }
-    });
-
-    /* ==========================================================================
-       2. البطاقات والرسومات الإسبانية الأصلية
-       ========================================================================== */
     const SUITS = {
       copas:   { key: 'copas',   name: 'كؤوس',   color: '#dc2626', icon: '🏆' },
       oros:    { key: 'oros',    name: 'ذهب',    color: '#d97706', icon: '🪙' },
@@ -593,7 +557,7 @@
         return el;
       }
 
-      const suitInfo = SUITS[card.suit] || SUITS.oros;
+      const suitInfo = SUITS[card.suit];
       el.innerHTML = `
         <div class="suit-pips-top"><span class="pip-dash"></span><span class="pip-dash"></span></div>
         <div class="spanish-card-inner">
@@ -614,53 +578,14 @@
       return el;
     }
 
-    /* ==========================================================================
-       3. حالة اللعبة واللعب الفردي والأونلاين عبر REALTIME DATABASE
-       ========================================================================== */
     let gameMode = 'vsAi';
     let localPlayerId = 'p1';
     let roomCode = null;
-    let activeRoomRef = null;
-    let isRoomHost = false;
+    let roomUnsubscribe = null;
     let selectedMaxPlayers = 2;
     let onlineActiveTab = 'create';
 
     let state = {};
-
-    function sanitizeStateFromFirebase(rawState) {
-      const players = {};
-      const rawPlayers = rawState.players || {};
-      Object.keys(rawPlayers).forEach(pid => {
-        const p = rawPlayers[pid];
-        players[pid] = {
-          id: p.id || pid,
-          name: p.name || 'لاعب',
-          hand: normalizeArray(p.hand),
-          fortress: normalizeArray(p.fortress),
-          captures: normalizeArray(p.captures),
-          bonusPoints: p.bonusPoints || 0
-        };
-      });
-
-      return {
-        players,
-        playerOrder: normalizeArray(rawState.playerOrder),
-        turnIndex: rawState.turnIndex || 0,
-        deck: normalizeArray(rawState.deck),
-        field: normalizeArray(rawState.field),
-        discard: normalizeArray(rawState.discard),
-        doubleStrikeActive: !!rawState.doubleStrikeActive,
-        lastCapturer: rawState.lastCapturer || null,
-        selectedHandCardId: null,
-        selectedTargetPlayerId: null,
-        selectedFortressCardIds: [],
-        selectedFieldCardIds: [],
-        pendingCounter: rawState.pendingCounter || null,
-        pendingHealCardId: null,
-        gameOver: !!rawState.gameOver,
-        battleLogs: normalizeArray(rawState.battleLogs)
-      };
-    }
 
     function buildDeck() {
       const deck = [];
@@ -678,17 +603,13 @@
     }
 
     function returnToLobby() {
-      if (activeRoomRef) {
-        activeRoomRef.off();
-        activeRoomRef = null;
+      if (roomUnsubscribe) {
+        roomUnsubscribe();
+        roomUnsubscribe = null;
       }
-      roomCode = null;
-      isRoomHost = false;
       document.getElementById('mainLobbyScreen').classList.remove('hidden');
       document.getElementById('gameOverModal').classList.add('hidden');
       document.getElementById('gameOverModal').classList.remove('flex');
-      document.getElementById('roomWaitingModal').classList.add('hidden');
-      document.getElementById('roomWaitingModal').classList.remove('flex');
     }
 
     function startVsAiMode() {
@@ -697,7 +618,7 @@
       document.getElementById('modeBadge').textContent = 'ضد الكمبيوتر';
       document.getElementById('mainLobbyScreen').classList.add('hidden');
 
-      const name = getPlayerDisplayName();
+      const name = document.getElementById('playerNameInput').value.trim() || 'باحو';
       document.getElementById('localPlayerNameLabel').textContent = `${name} (أنت)`;
 
       const deck = buildDeck();
@@ -729,14 +650,9 @@
     }
 
     function openOnlineLobbyModal() {
-      if (!isFirebaseActive || !rtdb) {
-        alert("تعذر الاتصال بـ Firebase Realtime Database. تأكد من الإنترنت.");
-        return;
-      }
       document.getElementById('onlineModal').classList.remove('hidden');
       document.getElementById('onlineModal').classList.add('flex');
     }
-
     function closeOnlineLobbyModal() {
       document.getElementById('onlineModal').classList.add('hidden');
       document.getElementById('onlineModal').classList.remove('flex');
@@ -756,32 +672,30 @@
       document.getElementById('maxP3Btn').className = n === 3 ? 'py-2.5 rounded-xl border-2 border-amber-400 bg-amber-500/20 text-amber-200 font-black text-sm' : 'py-2.5 rounded-xl border border-slate-600 text-slate-400 font-bold text-sm';
     }
 
+    function getRoomRef(code) {
+      return FB.doc(FB.db, 'artifacts', FB.appId, 'public', 'data', 'rooms', code);
+    }
+
     async function createOnlineRoom() {
-      if (!isFirebaseActive || !rtdb) {
-        alert("Firebase غير متصل حالياً.");
+      if (!FB.authReady) {
+        alert("جاري الاتصال بخدمات الخادم... حاول مجدداً بعد ثوانٍ.");
         return;
       }
       const code = String(Math.floor(1000 + Math.random() * 9000));
       roomCode = code;
-      isRoomHost = true;
-      localPlayerId = sessionUid;
-      const myName = getPlayerDisplayName();
+      const myName = document.getElementById('playerNameInput').value.trim() || 'لاعب 1';
+      const uid = FB.currentUser.uid;
+      localPlayerId = uid;
 
       const roomData = {
-        code,
-        maxPlayers: selectedMaxPlayers,
-        status: 'waiting',
-        hostUid: localPlayerId,
-        playersMap: {
-          [localPlayerId]: { uid: localPlayerId, name: myName, joinedAt: Date.now() }
-        },
-        gameState: null
+        code, maxPlayers: selectedMaxPlayers, status: 'waiting', hostUid: uid,
+        playersList: [{ uid, name: myName }], gameState: null
       };
 
       try {
-        await rtdb.ref(`rooms/${code}`).set(roomData);
+        await FB.setDoc(getRoomRef(code), roomData);
         closeOnlineLobbyModal();
-        showWaitingRoomModal(code, [{ uid: localPlayerId, name: myName }], selectedMaxPlayers);
+        showWaitingRoomModal(code, roomData.playersList);
         subscribeToRoom(code);
       } catch (err) {
         alert("تعذر إنشاء الغرفة: " + err.message);
@@ -789,56 +703,35 @@
     }
 
     async function joinOnlineRoom() {
-      if (!isFirebaseActive || !rtdb) return;
-      const code = document.getElementById('roomCodeInput').value.trim();
-      if (!/^\d{4}$/.test(code)) {
-        alert("يرجى إدخال كود غرفة مكون من 4 أرقام.");
-        return;
+      if (!FB.authReady) return;
+      const code = document.getElementById('roomCodeInput').value.trim().toUpperCase();
+      if (!code) { alert("يرجى إدخال كود الغرفة."); return; }
+
+      const ref = getRoomRef(code);
+      const snap = await FB.getDoc(ref);
+      if (!snap.exists()) { alert("الغرفة غير موجودة!"); return; }
+      const data = snap.data();
+      if (data.status !== 'waiting') { alert("هذه الغرفة قد بدأت لعبتها أو انتهت!"); return; }
+      if (data.playersList.length >= data.maxPlayers) { alert("الغرفة ممتلئة بالكامل!"); return; }
+
+      const myName = document.getElementById('playerNameInput').value.trim() || `لاعب ${data.playersList.length + 1}`;
+      const uid = FB.currentUser.uid;
+      localPlayerId = uid;
+
+      if (!data.playersList.some(p => p.uid === uid)) {
+        data.playersList.push({ uid, name: myName });
       }
 
-      const ref = rtdb.ref(`rooms/${code}`);
-      try {
-        const snap = await ref.once('value');
-        if (!snap.exists()) {
-          alert("الغرفة غير موجودة!");
-          return;
-        }
-        const data = snap.val();
-        const playersList = normalizeArray(data.playersMap);
-        const maxP = data.maxPlayers || 2;
-
-        if (data.status !== 'waiting') {
-          alert("هذه الغرفة قد بدأت لعبتها أو انتهت!");
-          return;
-        }
-        if (!playersList.some(p => p.uid === sessionUid) && playersList.length >= maxP) {
-          alert("الغرفة ممتلئة بالكامل!");
-          return;
-        }
-
-        const myName = getPlayerDisplayName();
-        localPlayerId = sessionUid;
-        isRoomHost = data.hostUid === localPlayerId;
-        roomCode = code;
-
-        await ref.child(`playersMap/${localPlayerId}`).set({
-          uid: localPlayerId,
-          name: myName,
-          joinedAt: Date.now()
-        });
-
-        closeOnlineLobbyModal();
-        const updatedList = [...playersList.filter(p => p.uid !== localPlayerId), { uid: localPlayerId, name: myName }];
-        showWaitingRoomModal(code, updatedList, maxP);
-        subscribeToRoom(code);
-      } catch (err) {
-        alert("خطأ أثناء الانضمام للغرفة: " + err.message);
-      }
+      roomCode = code;
+      await FB.updateDoc(ref, { playersList: data.playersList });
+      closeOnlineLobbyModal();
+      showWaitingRoomModal(code, data.playersList);
+      subscribeToRoom(code);
     }
 
-    function showWaitingRoomModal(code, players, maxP) {
+    function showWaitingRoomModal(code, players) {
       document.getElementById('displayRoomCode').textContent = code;
-      document.getElementById('waitingPlayersCount').textContent = `${players.length} / ${maxP || selectedMaxPlayers}`;
+      document.getElementById('waitingPlayersCount').textContent = `${players.length} / ${selectedMaxPlayers}`;
       const list = document.getElementById('waitingPlayersList');
       list.innerHTML = players.map(p => `
         <div class="flex items-center justify-between bg-slate-800/80 px-3 py-2 rounded-xl text-xs font-bold text-amber-200">
@@ -852,20 +745,16 @@
     }
 
     function subscribeToRoom(code) {
-      if (activeRoomRef) activeRoomRef.off();
-      activeRoomRef = rtdb.ref(`rooms/${code}`);
+      if (roomUnsubscribe) roomUnsubscribe();
 
-      activeRoomRef.on('value', (snap) => {
+      roomUnsubscribe = FB.onSnapshot(getRoomRef(code), (snap) => {
         if (!snap.exists()) return;
-        const data = snap.val();
-        const playersList = normalizeArray(data.playersMap);
-        const maxP = data.maxPlayers || 2;
+        const data = snap.data();
 
-        if (data.status === 'waiting') {
-          showWaitingRoomModal(code, playersList, maxP);
-          if (data.hostUid === localPlayerId && playersList.length >= maxP) {
-            initializeOnlineGame(code, playersList.slice(0, maxP));
-          }
+        showWaitingRoomModal(code, data.playersList);
+
+        if (data.status === 'waiting' && data.hostUid === FB.currentUser.uid && data.playersList.length === data.maxPlayers) {
+          initializeOnlineGame(code, data.playersList);
           return;
         }
 
@@ -874,24 +763,9 @@
           document.getElementById('roomWaitingModal').classList.remove('flex');
           document.getElementById('mainLobbyScreen').classList.add('hidden');
           gameMode = 'online';
-          document.getElementById('modeBadge').textContent = `أونلاين (${playersList.length} لاعبين)`;
+          document.getElementById('modeBadge').textContent = `أونلاين (${data.playersList.length} لاعبين)`;
 
-          const prevSelectedHand = state.selectedHandCardId;
-          const prevSelectedTargetPlayer = state.selectedTargetPlayerId;
-          const prevSelectedFort = state.selectedFortressCardIds || [];
-          const prevSelectedField = state.selectedFieldCardIds || [];
-
-          state = sanitizeStateFromFirebase(data.gameState);
-
-          // الاحتفاظ بتحديد اللاعب المحلي إن كانت بطاقته لا تزال في يده
-          const me = state.players[localPlayerId];
-          if (me && me.hand.some(c => c.id === prevSelectedHand)) {
-            state.selectedHandCardId = prevSelectedHand;
-            state.selectedTargetPlayerId = prevSelectedTargetPlayer;
-            state.selectedFortressCardIds = prevSelectedFort;
-            state.selectedFieldCardIds = prevSelectedField;
-          }
-
+          state = data.gameState;
           renderAll();
         }
       });
@@ -905,83 +779,59 @@
       order.forEach(uid => {
         const pObj = playersList.find(p => p.uid === uid);
         playersObj[uid] = {
-          id: uid,
-          name: pObj.name,
+          id: uid, name: pObj.name,
           hand: [deck.pop(), deck.pop(), deck.pop()],
           fortress: [deck.pop(), deck.pop()],
-          captures: [],
-          bonusPoints: 0
+          captures: [], bonusPoints: 0
         };
       });
 
       const initialGameState = {
-        players: playersObj,
-        playerOrder: order,
-        turnIndex: 0,
-        deck: deck,
-        field: [deck.pop(), deck.pop()],
-        discard: [],
-        doubleStrikeActive: false,
-        lastCapturer: null,
-        pendingCounter: null,
-        gameOver: false,
-        battleLogs: [`<div class="p-2 rounded-xl border bg-amber-500/15 border-amber-400/40 text-amber-200">🎬 بدأت المباراة أونلاين بين ${playersList.map(p => p.name).join(' و ')}!</div>`]
+        players: playersObj, playerOrder: order, turnIndex: 0,
+        deck: deck, field: [deck.pop(), deck.pop()], discard: [],
+        doubleStrikeActive: false, lastCapturer: null,
+        selectedHandCardId: null, selectedTargetPlayerId: null,
+        selectedFortressCardIds: [], selectedFieldCardIds: [],
+        pendingCounter: null, pendingHealCardId: null, gameOver: false,
+        battleLogs: [`🎬 بدأت المباراة أونلاين بين ${playersList.map(p => p.name).join(' و ')}!`]
       };
 
-      await rtdb.ref(`rooms/${code}`).update({
-        status: 'playing',
-        gameState: initialGameState
-      });
+      await FB.updateDoc(getRoomRef(code), { status: 'playing', gameState: initialGameState });
     }
 
-    async function syncStateToFirebase() {
-      if (gameMode !== 'online' || !roomCode || !rtdb) return;
+    async function syncStateToFirestore() {
+      if (gameMode !== 'online' || !roomCode) return;
       try {
-        const cleanState = {
-          players: state.players,
-          playerOrder: state.playerOrder,
-          turnIndex: state.turnIndex,
-          deck: state.deck,
-          field: state.field,
-          discard: state.discard,
-          doubleStrikeActive: !!state.doubleStrikeActive,
-          lastCapturer: state.lastCapturer || null,
-          pendingCounter: state.pendingCounter || null,
-          gameOver: !!state.gameOver,
-          battleLogs: state.battleLogs || []
-        };
-        await rtdb.ref(`rooms/${roomCode}/gameState`).set(cleanState);
+        await FB.updateDoc(getRoomRef(roomCode), { gameState: state });
       } catch (err) {
-        console.error("Sync error:", err);
+        console.error("Sync error", err);
       }
     }
 
     async function leaveOnlineRoom() {
-      if (roomCode && rtdb) {
-        try {
-          const ref = rtdb.ref(`rooms/${roomCode}`);
-          await ref.child(`playersMap/${localPlayerId}`).remove();
-          const snap = await ref.once('value');
-          if (snap.exists()) {
-            const remaining = normalizeArray(snap.val().playersMap);
-            if (remaining.length === 0) {
-              await ref.remove();
-            }
+      if (roomCode && FB.currentUser) {
+        const ref = getRoomRef(roomCode);
+        const snap = await FB.getDoc(ref);
+        if (snap.exists()) {
+          const data = snap.data();
+          const updated = data.playersList.filter(p => p.uid !== FB.currentUser.uid);
+          if (updated.length === 0) {
+            await FB.deleteDoc(ref);
+          } else {
+            await FB.updateDoc(ref, { playersList: updated, status: 'waiting' });
           }
-        } catch (e) {}
+        }
       }
       returnToLobby();
     }
 
     function copyRoomCode() {
       if (!roomCode) return;
+      document.execCommand('copy');
       navigator.clipboard?.writeText(roomCode);
       alert(`تم نسخ كود الغرفة (${roomCode})! أرسله لأصدقائك.`);
     }
 
-    /* ==========================================================================
-       4. منطق اللعب والقواعد الكاملة (بدون أي نقص)
-       ========================================================================== */
     function getCurrentTurnPlayerId() { return state.playerOrder[state.turnIndex]; }
 
     function addLog(msg, tone = 'slate') {
@@ -1142,7 +992,7 @@
 
       modal.classList.remove('hidden');
       modal.classList.add('flex');
-      syncStateToFirebase();
+      syncStateToFirestore();
     }
 
     function executeRaidOnFortress(attackerId, attackCard, defenderId, targetIds) {
@@ -1166,7 +1016,7 @@
           }
         } else if (gameMode === 'online') {
           state.pendingCounter = { attackerId, attackCard, defenderId, targetIds, counterCard };
-          syncStateToFirebase();
+          syncStateToFirestore();
           renderAll();
           return;
         }
@@ -1309,13 +1159,13 @@
       clearSelections();
 
       if (checkEndOfGameConditions()) {
-        syncStateToFirebase();
+        syncStateToFirestore();
         return;
       }
 
       if (grantDoubleStrike) {
         state.doubleStrikeActive = true;
-        syncStateToFirebase();
+        syncStateToFirestore();
         renderAll();
         if (gameMode === 'vsAi' && getCurrentTurnPlayerId() === 'ai') {
           setTimeout(runAiTurn, 950);
@@ -1327,12 +1177,12 @@
       refillHand(actorId);
 
       if (checkEndOfGameConditions()) {
-        syncStateToFirebase();
+        syncStateToFirestore();
         return;
       }
 
       state.turnIndex = (state.turnIndex + 1) % state.playerOrder.length;
-      syncStateToFirebase();
+      syncStateToFirestore();
       renderAll();
 
       if (gameMode === 'vsAi' && getCurrentTurnPlayerId() === 'ai' && !state.gameOver) {
@@ -1566,20 +1416,8 @@
         playerFortBox.appendChild(createCardElement(card));
       });
 
-      if (state.battleLogs && state.battleLogs.length > 0) {
-        const logBox = document.getElementById('battleLogContainer');
-        if (logBox) logBox.innerHTML = state.battleLogs.slice(0, 30).join('');
-      }
-
       if (state.pendingCounter && state.pendingCounter.defenderId === localPlayerId) {
         showPlayerCounterModal(state.pendingCounter.attackCard, state.pendingCounter.counterCard);
-      }
-
-      if (state.gameOver) {
-        const modal = document.getElementById('gameOverModal');
-        if (modal.classList.contains('hidden')) {
-          endGame(null, 'انتهت المعركة!');
-        }
       }
 
       renderActionBar(selectedHandCard);
@@ -1768,6 +1606,13 @@
       modal.classList.toggle('hidden', !show);
       modal.classList.toggle('flex', show);
     }
+
+    window.onFirebaseAuthReady = () => {
+      console.log("Firebase Auth Ready");
+    };
   </script>
 </body>
 </html>
+```[cite: 10]
+
+ملاحظة سريعة: إذا لم يكن الكود يعمل عبر بيئة تحقن `__firebase_config` تلقائياً، استبدل القيم التجريبية داخل `firebaseConfig` ببيانات مشروع Firebase الفعلي الخاص بك، وفعّل **Anonymous** في Firebase Authentication وأنشئ قاعدة **Firestore**[cite: 10].
