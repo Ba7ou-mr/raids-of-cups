@@ -7,67 +7,74 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
   
-  <!-- Firebase SDK Modules -->
+  <!-- Firebase SDK Modules (Realtime Database + Optional Auth) -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, getDoc, onSnapshot, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getDatabase, ref, set, get, update, remove, onValue, off } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
 
-    const firebaseConfig = typeof __firebase_config !== 'undefined' 
-      ? JSON.parse(__firebase_config) 
-      : {
-          apiKey: "AIzaSyCFnJ7e5b-sieWUwszTnZO14ajJdj-JBqc",
-          authDomain: "card-game-d82a3.firebaseapp.com",
-          databaseURL: "https://card-game-d82a3-default-rtdb.firebaseio.com",
-          projectId: "card-game-d82a3",
-          storageBucket: "card-game-d82a3.firebasestorage.app",
-          messagingSenderId: "226415865834",
-          appId: "1:226415865834:web:152884b98e8f12d00b4c93",
-          measurementId: "G-Q6BV5943CF"
-        };
-
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'raids-of-cups-app';
+    const firebaseConfig = {
+      apiKey: "AIzaSyCFnJ7e5b-sieWUwszTnZO14ajJdj-JBqc",
+      authDomain: "card-game-d82a3.firebaseapp.com",
+      databaseURL: "https://card-game-d82a3-default-rtdb.firebaseio.com",
+      projectId: "card-game-d82a3",
+      storageBucket: "card-game-d82a3.firebasestorage.app",
+      messagingSenderId: "226415865834",
+      appId: "1:226415865834:web:152884b98e8f12d00b4c93",
+      measurementId: "G-Q6BV5943CF"
+    };
 
     const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
+    const rtdb = getDatabase(app);
     const auth = getAuth(app);
 
+    function getFallbackUid() {
+      let uid = localStorage.getItem('roc_player_uid');
+      if (!uid) {
+        uid = 'player_' + Math.random().toString(36).substring(2, 10) + '_' + Date.now().toString(36);
+        localStorage.setItem('roc_player_uid', uid);
+      }
+      return uid;
+    }
+
     window.FB = {
-      appId, db, auth,
-      doc, setDoc, getDoc, onSnapshot, updateDoc, deleteDoc,
+      rtdb, auth,
+      ref, set, get, update, remove, onValue, off,
       currentUser: null,
       authReady: false,
+      authMode: 'connecting',
       authError: null
     };
 
-    async function initAuth() {
+    async function initConnection() {
       try {
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
+        const cred = await signInAnonymously(auth);
+        window.FB.currentUser = { uid: cred.user.uid };
+        window.FB.authReady = true;
+        window.FB.authMode = 'firebase_auth';
+        window.FB.authError = null;
       } catch (err) {
-        console.warn("Auth fallback", err);
-        window.FB.authError = err?.message || "تعذر تسجيل الدخول المجهول";
-        try {
-          await signInAnonymously(auth);
-        } catch (err2) {
-          window.FB.authError = err2?.message || "فشل الاتصال بـ Firebase Auth";
-        }
+        // Fallback to persistent local UID so Realtime Database works even if Anonymous Auth is not enabled in Console
+        console.warn("Anonymous Auth unavailable, using guest UID for RTDB:", err?.code || err?.message);
+        window.FB.currentUser = { uid: getFallbackUid() };
+        window.FB.authReady = true;
+        window.FB.authMode = 'guest_uid';
+        window.FB.authError = err?.code || err?.message || null;
       }
+      if (window.onFirebaseAuthReady) window.onFirebaseAuthReady(window.FB.currentUser);
     }
 
     onAuthStateChanged(auth, (user) => {
       if (user) {
-        window.FB.currentUser = user;
+        window.FB.currentUser = { uid: user.uid };
         window.FB.authReady = true;
+        window.FB.authMode = 'firebase_auth';
         window.FB.authError = null;
-        if (window.onFirebaseAuthReady) window.onFirebaseAuthReady(user);
+        if (window.onFirebaseAuthReady) window.onFirebaseAuthReady(window.FB.currentUser);
       }
     });
 
-    initAuth();
+    initConnection();
   </script>
 
   <style>
@@ -632,18 +639,15 @@
       const badge = document.getElementById('authStatusBadge');
       if (!badge) return;
       if (window.FB && window.FB.authReady && window.FB.currentUser) {
-        badge.textContent = '🟢 متصل بالخادم';
+        badge.textContent = '🟢 جاهز للاتصال بـ Firebase';
         badge.className = 'text-[11px] font-bold text-emerald-400';
-      } else if (window.FB && window.FB.authError) {
-        badge.textContent = '⚠️ تنبيه اتصال (سيتم المحاولة)';
-        badge.className = 'text-[11px] font-bold text-amber-400';
       } else {
-        badge.textContent = '⏳ جاري التحقق من الاتصال...';
+        badge.textContent = '⏳ جاري تهيئة الاتصال...';
         badge.className = 'text-[11px] font-bold text-amber-300/90';
       }
     }
 
-    function waitForFirebaseAuth(timeoutMs = 8000) {
+    function waitForFirebaseAuth(timeoutMs = 5000) {
       return new Promise((resolve) => {
         if (window.FB && window.FB.authReady && window.FB.currentUser) {
           updateAuthBadge();
@@ -658,10 +662,49 @@
             resolve(true);
           } else if (Date.now() - start >= timeoutMs) {
             clearInterval(timer);
-            resolve(false);
+            resolve(Boolean(window.FB && window.FB.currentUser));
           }
-        }, 200);
+        }, 150);
       });
+    }
+
+    function toArraySafe(val) {
+      if (!val) return [];
+      if (Array.isArray(val)) return val.filter(Boolean);
+      if (typeof val === 'object') return Object.values(val).filter(Boolean);
+      return [];
+    }
+
+    function normalizeGameState(raw) {
+      if (!raw) return null;
+      const players = {};
+      if (raw.players) {
+        Object.keys(raw.players).forEach((pid) => {
+          const p = raw.players[pid];
+          players[pid] = {
+            ...p,
+            hand: toArraySafe(p.hand),
+            fortress: toArraySafe(p.fortress),
+            captures: toArraySafe(p.captures),
+            bonusPoints: p.bonusPoints || 0
+          };
+        });
+      }
+      return {
+        ...raw,
+        players,
+        playerOrder: toArraySafe(raw.playerOrder),
+        deck: toArraySafe(raw.deck),
+        field: toArraySafe(raw.field),
+        discard: toArraySafe(raw.discard),
+        battleLogs: toArraySafe(raw.battleLogs),
+        selectedFortressCardIds: toArraySafe(raw.selectedFortressCardIds),
+        selectedFieldCardIds: toArraySafe(raw.selectedFieldCardIds),
+        pendingCounter: raw.pendingCounter ? {
+          ...raw.pendingCounter,
+          targetIds: toArraySafe(raw.pendingCounter.targetIds)
+        } : null
+      };
     }
 
     function buildDeck() {
@@ -757,21 +800,20 @@
     }
 
     function getRoomRef(code) {
-      return FB.doc(FB.db, 'artifacts', FB.appId, 'public', 'data', 'rooms', code);
+      return FB.ref(FB.rtdb, `raids_of_cups/rooms/${code}`);
     }
 
     async function createOnlineRoom() {
       const btn = document.getElementById('createRoomSubmitBtn');
       const originalText = btn.textContent;
       btn.disabled = true;
-      btn.textContent = '⏳ جاري الاتصال بالخادم...';
+      btn.textContent = '⏳ جاري إنشاء الغرفة...';
 
-      const ready = await waitForFirebaseAuth(8000);
-      if (!ready) {
+      const ready = await waitForFirebaseAuth(5000);
+      if (!ready || !window.FB?.currentUser) {
         btn.disabled = false;
         btn.textContent = originalText;
-        const extra = window.FB?.authError ? `\nالسبب: ${window.FB.authError}` : '\nتأكد من تفعيل Anonymous Auth في Firebase ومن إنشاء قاعدة Firestore.';
-        alert("تعذر إتمام الاتصال بخدمات الخادم حالياً." + extra);
+        alert("تعذر الاتصال بخادم Firebase. تحقق من اتصال الإنترنت ثم حاول مجدداً.");
         return;
       }
 
@@ -793,7 +835,7 @@
       };
 
       try {
-        await FB.setDoc(getRoomRef(code), roomData);
+        await FB.set(getRoomRef(code), roomData);
         btn.disabled = false;
         btn.textContent = originalText;
         closeOnlineLobbyModal();
@@ -802,7 +844,7 @@
       } catch (err) {
         btn.disabled = false;
         btn.textContent = originalText;
-        alert("تعذر إنشاء الغرفة: " + err.message);
+        alert("تعذر إنشاء الغرفة في Realtime Database:\n" + (err?.message || err) + "\n\nتأكد من تفعيل Realtime Database في Firebase Console وضبط Rules على القراءة والكتابة.");
       }
     }
 
@@ -810,13 +852,13 @@
       const btn = document.getElementById('joinRoomSubmitBtn');
       const originalText = btn.textContent;
       btn.disabled = true;
-      btn.textContent = '⏳ جاري التحقق من الغرفة...';
+      btn.textContent = '⏳ جاري الدخول للغرفة...';
 
-      const ready = await waitForFirebaseAuth(8000);
-      if (!ready) {
+      const ready = await waitForFirebaseAuth(5000);
+      if (!ready || !window.FB?.currentUser) {
         btn.disabled = false;
         btn.textContent = originalText;
-        alert("جاري الاتصال بخدمات الخادم... حاول مجدداً بعد ثوانٍ.");
+        alert("تعذر الاتصال بخادم Firebase. تحقق من اتصال الإنترنت.");
         return;
       }
 
@@ -830,30 +872,34 @@
 
       try {
         const ref = getRoomRef(code);
-        const snap = await FB.getDoc(ref);
+        const snap = await FB.get(ref);
         if (!snap.exists()) {
           btn.disabled = false;
           btn.textContent = originalText;
-          alert("الغرفة غير موجودة! تأكد من الكود ومن أن المضيف يستخدم نفس مشروع Firebase.");
+          alert("الغرفة غير موجودة! تأكد من كود الغرفة.");
           return;
         }
-        const data = snap.data();
+        const data = snap.val();
+        const playersList = toArraySafe(data.playersList);
         const uid = FB.currentUser.uid;
         localPlayerId = uid;
 
-        if (data.status === 'playing' && data.gameState && data.gameState.players && data.gameState.players[uid]) {
-          roomCode = code;
-          currentRoomMaxPlayers = data.maxPlayers || 2;
-          btn.disabled = false;
-          btn.textContent = originalText;
-          closeOnlineLobbyModal();
-          gameMode = 'online';
-          state = data.gameState;
-          document.getElementById('mainLobbyScreen').classList.add('hidden');
-          document.getElementById('modeBadge').textContent = `أونلاين (${data.playersList.length} لاعبين)`;
-          subscribeToRoom(code);
-          renderAll();
-          return;
+        if (data.status === 'playing' && data.gameState) {
+          const normalized = normalizeGameState(data.gameState);
+          if (normalized.players && normalized.players[uid]) {
+            roomCode = code;
+            currentRoomMaxPlayers = data.maxPlayers || 2;
+            btn.disabled = false;
+            btn.textContent = originalText;
+            closeOnlineLobbyModal();
+            gameMode = 'online';
+            state = normalized;
+            document.getElementById('mainLobbyScreen').classList.add('hidden');
+            document.getElementById('modeBadge').textContent = `أونلاين (${playersList.length} لاعبين)`;
+            subscribeToRoom(code);
+            renderAll();
+            return;
+          }
         }
 
         if (data.status !== 'waiting') {
@@ -862,15 +908,15 @@
           alert("هذه الغرفة قد بدأت لعبتها بالفعل!");
           return;
         }
-        if (data.playersList.length >= data.maxPlayers) {
+        if (playersList.length >= (data.maxPlayers || 2)) {
           btn.disabled = false;
           btn.textContent = originalText;
           alert("الغرفة ممتلئة بالكامل!");
           return;
         }
 
-        const myName = getEnteredPlayerName(`لاعب ${data.playersList.length + 1}`);
-        const updatedList = [...data.playersList];
+        const myName = getEnteredPlayerName(`لاعب ${playersList.length + 1}`);
+        const updatedList = [...playersList];
         const existingIdx = updatedList.findIndex(p => p.uid === uid);
         if (existingIdx >= 0) {
           updatedList[existingIdx] = { uid, name: myName };
@@ -880,7 +926,7 @@
 
         roomCode = code;
         currentRoomMaxPlayers = data.maxPlayers || 2;
-        await FB.updateDoc(ref, { playersList: updatedList, updatedAt: Date.now() });
+        await FB.update(ref, { playersList: updatedList, updatedAt: Date.now() });
         btn.disabled = false;
         btn.textContent = originalText;
         closeOnlineLobbyModal();
@@ -889,12 +935,12 @@
       } catch (err) {
         btn.disabled = false;
         btn.textContent = originalText;
-        alert("تعذر الدخول للغرفة: " + err.message);
+        alert("تعذر الدخول للغرفة:\n" + (err?.message || err));
       }
     }
 
     function showWaitingRoomModal(code, players, maxPlayers = 2, hostUid = null) {
-      currentRoomPlayersList = players || [];
+      currentRoomPlayersList = toArraySafe(players);
       currentRoomMaxPlayers = maxPlayers || currentRoomMaxPlayers || 2;
       if (hostUid) currentRoomHostUid = hostUid;
 
@@ -932,8 +978,9 @@
 
     function subscribeToRoom(code) {
       if (roomUnsubscribe) roomUnsubscribe();
+      const roomRef = getRoomRef(code);
 
-      roomUnsubscribe = FB.onSnapshot(getRoomRef(code), (snap) => {
+      const listener = FB.onValue(roomRef, (snap) => {
         if (!snap.exists()) {
           if (gameMode === 'online') {
             alert("تم إغلاق الغرفة من المضيف.");
@@ -941,23 +988,23 @@
           }
           return;
         }
-        const data = snap.data();
+        const data = snap.val();
         const maxP = data.maxPlayers || currentRoomMaxPlayers || 2;
+        const pList = toArraySafe(data.playersList);
         currentRoomMaxPlayers = maxP;
         currentRoomHostUid = data.hostUid;
-        currentRoomPlayersList = data.playersList || [];
+        currentRoomPlayersList = pList;
 
         if (data.status === 'waiting') {
-          showWaitingRoomModal(code, data.playersList || [], maxP, data.hostUid);
+          showWaitingRoomModal(code, pList, maxP, data.hostUid);
           if (
             FB.currentUser &&
             data.hostUid === FB.currentUser.uid &&
-            Array.isArray(data.playersList) &&
-            data.playersList.length >= maxP &&
+            pList.length >= maxP &&
             !isSyncingRoom
           ) {
             isSyncingRoom = true;
-            initializeOnlineGame(code, data.playersList).finally(() => {
+            initializeOnlineGame(code, pList).finally(() => {
               isSyncingRoom = false;
             });
           }
@@ -969,7 +1016,8 @@
           document.getElementById('roomWaitingModal').classList.remove('flex');
           document.getElementById('mainLobbyScreen').classList.add('hidden');
           gameMode = 'online';
-          const pCount = Array.isArray(data.playersList) ? data.playersList.length : Object.keys(data.gameState.players || {}).length;
+          const normalized = normalizeGameState(data.gameState);
+          const pCount = pList.length || Object.keys(normalized.players || {}).length;
           document.getElementById('modeBadge').textContent = `أونلاين (${pCount} لاعبين)`;
 
           const prevSelectedHand = state.selectedHandCardId;
@@ -978,7 +1026,7 @@
             selectedTargetPlayerId: null,
             selectedFortressCardIds: [],
             selectedFieldCardIds: [],
-            ...data.gameState
+            ...normalized
           };
 
           if (prevSelectedHand && state.players?.[localPlayerId]?.hand?.some(c => c.id === prevSelectedHand)) {
@@ -990,6 +1038,8 @@
       }, (err) => {
         console.error("Room listener error:", err);
       });
+
+      roomUnsubscribe = () => FB.off(roomRef, 'value', listener);
     }
 
     async function initializeOnlineGame(code, playersList) {
@@ -1029,7 +1079,7 @@
       };
 
       state = initialGameState;
-      await FB.updateDoc(getRoomRef(code), { status: 'playing', gameState: initialGameState, updatedAt: Date.now() });
+      await FB.update(getRoomRef(code), { status: 'playing', gameState: initialGameState, updatedAt: Date.now() });
     }
 
     async function syncStateToFirestore() {
@@ -1043,7 +1093,7 @@
           selectedFortressCardIds: [],
           selectedFieldCardIds: []
         };
-        await FB.updateDoc(getRoomRef(roomCode), { gameState: cleanState, updatedAt: Date.now() });
+        await FB.update(getRoomRef(roomCode), { gameState: cleanState, updatedAt: Date.now() });
       } catch (err) {
         console.error("Sync error", err);
       } finally {
@@ -1055,15 +1105,15 @@
       if (roomCode && FB.currentUser) {
         try {
           const ref = getRoomRef(roomCode);
-          const snap = await FB.getDoc(ref);
+          const snap = await FB.get(ref);
           if (snap.exists()) {
-            const data = snap.data();
-            const updated = (data.playersList || []).filter(p => p.uid !== FB.currentUser.uid);
+            const data = snap.val();
+            const updated = toArraySafe(data.playersList).filter(p => p.uid !== FB.currentUser.uid);
             if (updated.length === 0) {
-              await FB.deleteDoc(ref);
+              await FB.remove(ref);
             } else {
               const nextHost = data.hostUid === FB.currentUser.uid ? updated[0].uid : data.hostUid;
-              await FB.updateDoc(ref, { playersList: updated, hostUid: nextHost, status: 'waiting', updatedAt: Date.now() });
+              await FB.update(ref, { playersList: updated, hostUid: nextHost, status: 'waiting', updatedAt: Date.now() });
             }
           }
         } catch (err) {
